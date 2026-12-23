@@ -2,10 +2,10 @@
 (function (LF) {
   'use strict';
   const KEY = 'layerfall.v1';
-  // runs: one saved run per level, taken at the start of each wave. lastRun: the one "Continue" opens.
+  // runs: one saved run per level, saved at the start of each wave and whenever you leave or switch apps. lastRun: the one "Continue" opens.
   const defaults = () => ({
     v: 1, res: LF.noRes(), research: {}, forks: {}, levels: {}, endlessBest: 0,
-    kills: {}, settings: { sound: true, shake: true, speed: 1 }, hints: {}, met: {}, runs: {}, lastRun: null, played: 0,
+    kills: {}, settings: { sound: true, shake: true, speed: 1 }, hints: {}, runs: {}, lastRun: null, played: 0,
   });
   const obj = (o) => (o && typeof o === 'object' ? o : {});
   const Save = (LF.Save = {
@@ -116,7 +116,13 @@
 
   /* ---------- saved runs ---------- */
   LF.savedRun = (id) => Save.data.runs[id] || null;
-  LF.keepRun = function (snap) { const d = Save.data; d.runs[snap.id] = snap; d.lastRun = snap.id; Save.save(); };
+  LF.runWave = (run) => (run.enemies ? Math.max(1, run.wave) : run.wave + 1); // 1.0.0 saved the waves already done
+  LF.keepRun = function (game, run) {
+    if (!game.wave && !game.towers.length) return; // nothing to come back to
+    const d = Save.data;
+    d.runs[game.map.id] = run || game.save(); d.lastRun = game.map.id;
+    Save.save();
+  };
   function addLoot(loot) {
     const d = Save.data, got = LF.noRes();
     for (const r in got) { got[r] = Math.floor((obj(loot.mined)[r] || 0) + (obj(loot.earned)[r] || 0)); d.res[r] += got[r]; }
@@ -151,11 +157,11 @@
     Save.save();
     return { got, firstClear, stars };
   };
-  /* Leave a level: bank what was mined, and keep the run from the start of its last wave with that loot taken out. */
+  /* Leave a level: pay out what was mined and keep the board exactly as it is, minus what was just paid. */
   LF.leaveRun = function (game) {
-    if (game.wave > 0 && game.calm()) game.snapshot(); // nothing in play: keep exactly what's on the board
-    const snap = game.snap;
-    LF.bankRun(game, false);
-    if (snap && game.wave > 0) LF.keepRun(Object.assign({}, snap, { mined: LF.noRes(), earned: LF.noRes(), kills: {} }));
+    const run = game.save(), { got } = LF.bankRun(game, false);
+    run.mined = LF.noRes(); run.earned = LF.noRes(); run.kills = {};
+    for (const r in got) run.mined[r] = game.mined[r] + game.earned[r] - got[r]; // the part of a crystal still in the cart
+    LF.keepRun(game, run);
   };
 })(window.LF);

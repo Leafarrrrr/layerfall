@@ -8,6 +8,7 @@
   const rootOf = (id) => LF.ROOTS.find((r) => r.id === id);
   const nodePos = (n) => ({ x: rootOf(n.root).x + n.dx, y: BT + (n.band - 1) * BH + (n.row === 1 ? 42 : 90) });
   const radius = (n) => (n.kind === 'unlock' ? 21 : 19);
+  const px = (size, min) => Math.max(size, min / RV.k).toFixed(1); // font size that never shows smaller than `min` pixels
   const TOWER_OF = { pulseDmg: 'pulse', sniper: 'sniper', mortar: 'mortar', frost: 'frost', arc: 'arc', flak: 'flak', drill: 'drill', anchor: 'anchor' };
   let root, R, deco = null;
 
@@ -103,8 +104,8 @@
     const ra = { x: 630, y: BT + 7 * BH + 46 };
     glow(ctx, ra.x, ra.y, 80, '#ff7aa8', 0.22);
     ctx.save(); ctx.translate(ra.x, ra.y); ctx.beginPath(); A.poly(ctx, 6, 27, Math.PI / 6); ctx.fillStyle = '#17121b'; ctx.fill(); ctx.lineWidth = 2.2; ctx.strokeStyle = 'rgba(255,122,168,.6)'; ctx.stroke(); ctx.scale(44, 44); A.glyph(ctx, 'key', 'rgba(255,122,168,.75)'); ctx.restore();
-    ctx.fillStyle = 'rgba(255,158,192,.85)'; ctx.font = `600 16px ${A.FONT_NUM}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-    ctx.fillText('Root access', ra.x + 40, ra.y - 8); ctx.fillStyle = '#8f98a7'; ctx.font = `400 13px ${A.FONT_NUM}`; ctx.fillText('Deeper roots come in a later update', ra.x + 40, ra.y + 12);
+    ctx.fillStyle = 'rgba(255,158,192,.85)'; ctx.font = `600 ${px(16, 13)}px ${A.FONT_NUM}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText('Root access', ra.x + 40, ra.y - 9); ctx.fillStyle = '#8f98a7'; ctx.font = `400 ${px(13, 11.5)}px ${A.FONT_NUM}`; ctx.fillText('Deeper roots come in a later update', ra.x + 40, ra.y + 13);
     // real edges
     const order = { locked: 0, reach: 1, avail: 1, done: 2, 'done+': 2, max: 2 };
     const edges = [];
@@ -131,7 +132,7 @@
     // nodes
     for (const n of LF.RESEARCH) drawNode(ctx, n, t);
     // root tags
-    ctx.font = `600 13px ${A.FONT_NUM}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.font = `600 ${px(13, 11.5)}px ${A.FONT_NUM}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
     for (const r of LF.ROOTS) { const first = LF.RESEARCH.find((n) => n.root === r.id && n.band === 1 && n.row === 1); const p = nodePos(first); ctx.fillStyle = r.color; ctx.fillText(r.name.toUpperCase(), p.x + 28, p.y - 12); }
     // pops
     for (const pp of RV.pops) { pp.t += dt; const a = 1 - pp.t / 0.5; if (a <= 0) continue; ctx.beginPath(); ctx.arc(pp.x, pp.y, 22 + pp.t * 60, 0, TAU); ctx.strokeStyle = A.rgba(pp.col, a); ctx.lineWidth = 3; ctx.stroke(); }
@@ -141,7 +142,7 @@
     LF.BANDS.forEach((B, i) => {
       const [, sy] = W2S(0, BT + i * BH), open = LF.bandOpen(i + 1);
       if (sy > window.innerHeight || sy + BH * k < RV.top) return;
-      const y = Math.max(RV.top + 2, sy + 3);
+      const y = Math.max(RV.top + 2, sy - 9); // sits on the band's line, in the gap between the nodes
       if (y > sy + BH * k - 22) return;
       const label = `${i + 1} ${B.name.toUpperCase()}`, sub = B.locked ? 'later update' : open ? LF.RES[B.res].name : 'locked';
       ctx.font = `600 12px ${A.FONT_NUM}`; const w1 = ctx.measureText(label).width; ctx.font = `400 12px ${A.FONT_NUM}`; const w2 = ctx.measureText(' \u00b7 ' + sub).width;
@@ -186,7 +187,7 @@
     }
     if (sel) { ctx.beginPath(); ctx.arc(0, 0, r + 7, 0, TAU); ctx.lineWidth = 2.5; ctx.strokeStyle = '#fff'; ctx.stroke(); }
     ctx.restore();
-    if (n.kind === 'stat' && lv > 0 && lv < n.max) { ctx.font = `700 11px ${A.FONT_NUM}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = 3; ctx.strokeStyle = '#0b0d12'; ctx.fillStyle = '#fff'; ctx.strokeText(lv, p.x + r * 0.78, p.y + r * 0.78); ctx.fillText(lv, p.x + r * 0.78, p.y + r * 0.78); }
+    if (n.kind === 'stat' && lv > 0 && lv < n.max) { ctx.font = `700 ${px(11, 10.5)}px ${A.FONT_NUM}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = 3; ctx.strokeStyle = '#0b0d12'; ctx.fillStyle = '#fff'; ctx.strokeText(lv, p.x + r * 0.78, p.y + r * 0.78); ctx.fillText(lv, p.x + r * 0.78, p.y + r * 0.78); }
     const tw = TOWER_OF[n.id];
     if (tw && (lv > 0 || n.id === 'pulseDmg')) {
       const tier = LF.masteryTier(Save.data.kills[tw]);
@@ -251,7 +252,6 @@
   function closeNode() { RV.sel = null; const s = document.getElementById('rsheet'); if (s) s.classList.add('off'); }
   function nodeHtml(n) {
     const lv = LF.nodeLevel(n.id), st = LF.nodeState(n), rt = rootOf(n.root), band = LF.BANDS[n.band - 1];
-    const kind = n.kind === 'stat' ? 'Upgrade' : n.kind === 'unlock' ? 'Unlock' : 'Choice';
     let body = `<p style="margin:0 0 6px;font:400 16px/1.4 var(--ui);color:var(--ink2)">${n.desc}</p>`;
     if (n.kind === 'stat') {
       const v = (l) => (n.per * l % 1 ? (n.per * l).toFixed(1) : n.per * l) + n.unit;
@@ -266,7 +266,7 @@
     const tw = TOWER_OF[n.id];
     if (tw && (lv > 0 || n.id === 'pulseDmg')) {
       const kills = Save.data.kills[tw] || 0, tier = LF.masteryTier(kills), next = LF.MASTERY[tier];
-      body += `<p class="note">Mastery ${tier} of 3: +${tier * 5}% ${LF.TOWERS[tw].name} damage. ${LF.fmt(kills)} kills${next ? `, next at ${LF.fmt(next)}` : ''}. Free, earned in play.</p>`;
+      body += `<p class="note mast">Mastery ${tier} of 3: +${tier * 5}% ${LF.TOWERS[tw].name} damage. ${LF.fmt(kills)} kills${next ? `, next at ${LF.fmt(next)}` : ''}. Free, earned in play.</p>`;
     }
     let acts = '';
     if (lv >= n.max) acts = `<p class="note" style="color:var(--gold)">${n.kind === 'stat' ? 'Maxed out.' : n.kind === 'unlock' ? 'Unlocked.' : ''}</p>`;
@@ -279,7 +279,7 @@
         <div class="acts"><button class="btn ${ok ? 'gold' : ''}" data-a="rbuy" ${ok ? '' : 'disabled'}>${n.kind === 'unlock' ? 'Unlock' : n.kind === 'fork' ? 'Research' : 'Research level ' + (lv + 1)}</button>${n.kind === 'stat' && maxTo > lv + 1 ? `<button class="btn" data-a="rmax">Max: to level ${maxTo}</button>` : ''}</div>
         ${ok ? '' : `<p class="note">Need more? Build Miners on the ${LF.RES[c.res].name} crystals${c.res === 'jade' ? '' : ` on layer ${c.res === 'cobalt' ? 2 : 3}`}. Every wave you clear earns some too.</p>`}`;
     }
-    return `<div class="shh"><canvas id="rIcon"></canvas><div class="t"><span class="kick" style="color:${rt.color}">${rt.name} &middot; band ${n.band} ${band.name} &middot; ${kind}</span><b>${n.name}</b></div><button class="ib" data-a="rclose" aria-label="Close">${LF.svg('close', '#fff', 18)}</button></div>${body}${acts}`;
+    return `<div class="shh"><canvas id="rIcon"></canvas><div class="t"><span class="kick" style="color:${rt.color}">${rt.name} &middot; band ${n.band} ${band.name}</span><b>${n.name}</b></div><button class="ib" data-a="rclose" aria-label="Close">${LF.svg('close', '#fff', 18)}</button></div>${body}${acts}`;
   }
   RV.onClick = function (a, b) {
     if (a === 'rback') { closeNode(); LF.UI.showMenu(); return; }

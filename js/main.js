@@ -20,7 +20,9 @@
     requestAnimationFrame(loop);
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
   }
-  function onResize() { clearTimeout(rt); rt = setTimeout(() => { R.resize(); LF.UI.layout(); }, 80); }
+  const draw = (dt) => (LF.App.screen === 'research' ? LF.ResearchView.frame(dt) : R.frame(dt));
+  // Resizing wipes the canvas, so draw again at once: waiting for the next frame would show a blank flash.
+  function onResize() { clearTimeout(rt); rt = setTimeout(() => { R.resize(); LF.UI.layout(); draw(0); }, 80); }
 
   /* Phones dim after about 30 s without a touch, which is easily one wave. Keep the screen on while a wave is running. */
   let lock = null, asking = false;
@@ -49,7 +51,7 @@
     last = now;
     awakeT -= dt;
     if (awakeT <= 0) { awakeT = 1; keepAwake(S.screen === 'game' && !!S.game && S.game.started && !S.game.over && !S.paused && !S.modal); }
-    if (S.screen === 'research') { LF.ResearchView.frame(dt); return; }
+    if (S.screen === 'research') { draw(dt); return; }
     let g = null;
     if (S.screen === 'game' && S.game) {
       g = S.game;
@@ -75,7 +77,7 @@
       R.consume(ev);
       if (S.screen === 'game') { LF.Audio.fromEvents(ev); LF.UI.onEvents(ev); }
     }
-    R.frame(dt);
+    draw(dt);
     if (S.screen === 'game' && S.game) LF.UI.tick(dt);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();

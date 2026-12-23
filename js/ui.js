@@ -104,7 +104,7 @@
       if (!down || e.pointerId !== down.id) return;
       const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y), dt = performance.now() - down.t;
       down = null;
-      if (moved < 14 && dt < 700 && S.screen === 'game') tapGame(e.clientX, e.clientY);
+      if (moved < 14 && dt < 700 && S.screen === 'game') tapGame(e.clientX, e.clientY, e.pointerType !== 'mouse');
     };
     cv.addEventListener('pointerup', up);
     cv.addEventListener('pointercancel', (e) => { down = null; if (S.screen === 'research') LF.ResearchView.pointer('cancel', e); });
@@ -116,7 +116,7 @@
     const away = () => {
       const g = S.game;
       if (S.screen !== 'game' || !g || g.over) return;
-      if (g.wave > 0 && g.calm()) { g.snapshot(); LF.keepRun(g.snap); }
+      LF.keepRun(g);
       if (!S.modal) pauseMenu();
     };
     document.addEventListener('visibilitychange', () => { if (document.hidden) away(); });
@@ -130,15 +130,15 @@
       if (st) { const r = st.getBoundingClientRect(); R.setArea({ x: r.left + 4, y: r.top + 2, w: r.width - 8, h: r.height - 4 }); }
       focusSel();
     } else if (S.screen === 'menu') {
-      const w = window.innerWidth, h = window.innerHeight, list = $('.menu .brand');
-      if (w > h && w >= 700) { const x0 = Math.max(w * 0.42, Math.min(w * 0.55, 450)); R.setArea({ x: x0, y: 16, w: w - x0 - 10, h: h - 32 }); }
-      else { const top = list ? list.getBoundingClientRect().top : h * 0.45; R.setArea({ x: 10, y: 10, w: w - 20, h: Math.max(140, top - 14) }); }
+      const w = window.innerWidth, h = window.innerHeight, cs = getComputedStyle($('.menu')), pt = parseFloat(cs.paddingTop) - 6, pr = parseFloat(cs.paddingRight) - 8; // clear of the notch
+      if (w > h) { const x0 = Math.max(w * 0.42, $('.mlist').getBoundingClientRect().right + 12); R.setArea({ x: x0, y: 16, w: w - x0 - pr, h: h - 32 }); }
+      else R.setArea({ x: 10, y: pt, w: w - 20, h: Math.max(100, $('.menu .brand').getBoundingClientRect().top - 4 - pt) });
     } else if (S.screen === 'research') LF.ResearchView.resize();
   };
 
   /* ---------- screens ---------- */
   function setScreen(name, html) {
-    S.screen = name; S.modal = false;
+    S.screen = name; S.modal = false; clearHints();
     root.innerHTML = html || '';
   }
   UI.showMenu = function () {
@@ -149,7 +149,7 @@
     setScreen('menu', `<div class="screen menu">
       <div class="brand"><canvas id="logo"></canvas><div><h1>Layerfall</h1><p>Tower defence in depth.</p></div></div>
       <div class="mlist">
-        ${runMap ? `<button class="mi main" data-a="resume" data-id="${run.id}"><span class="ico">${svg('play', '#fff', 26)}</span><span><b>Continue</b><small>${esc(runMap.endless ? 'Endless' : runMap.id + ' ' + runMap.name)}, wave ${run.wave + 1}</small></span><span class="r">${svg('chevR', '#111', 18)}</span></button>` : ''}
+        ${runMap ? `<button class="mi main" data-a="resume" data-id="${run.id}"><span class="ico">${svg('play', '#fff', 26)}</span><span><b>Continue</b><small>${esc(runMap.endless ? 'Endless' : runMap.id + ' ' + runMap.name)}, wave ${LF.runWave(run)}</small></span><span class="r">${svg('chevR', '#111', 18)}</span></button>` : ''}
         <button class="mi${runMap ? '' : ' main'}" data-a="levels"><span class="ico">${svg('layers', runMap ? '#3ed3e2' : '#fff', 26)}</span><span><b>Play</b><small>${nextLevel ? 'Next: ' + esc(nextLevel.id + ' ' + nextLevel.name) : 'Every level cleared'}</small></span><span class="r">${cleared} / ${LF.CAMPAIGN.length}</span></button>
         <button class="mi" data-a="research"><span class="ico">${svg('roots', '#ffc94a', 26)}</span><span><b>Research</b><small>Spend your crystals</small></span><span class="r">${ready ? `<span class="ready">${ready} ready</span>` : `${LF.researchedCount()} / ${LF.RESEARCH.length}`}</span></button>
         <button class="mi" data-a="play" data-id="E" ${endlessOpen ? '' : 'disabled'}><span class="ico">${svg('infinity', '#b67dff', 26)}</span><span><b>Endless</b><small>${endlessOpen ? 'How deep can you hold?' : 'Clear 1.4 to open'}</small></span><span class="r">${endlessOpen ? 'Best ' + d.endlessBest : svg('lock', '#8f98a7', 18)}</span></button>
@@ -196,7 +196,7 @@
       for (const m of LF.CAMPAIGN.filter((q) => q.stage === st)) {
         const open = LF.levelUnlocked(m), rec = Save.data.levels[m.id], stars = (rec && rec.stars) || 0, run = LF.savedRun(m.id);
         const pips = `<span class="pips">${m.layers.map((_, i) => `<i style="--c:${LF.LAYER_COLORS[i]}"></i>`).join('')}</span>`;
-        const about = run ? `<em>Continue from wave ${run.wave + 1}</em>` : `${m.layers.length} layer${m.layers.length > 1 ? 's' : ''}, ${m.waves} waves${m.boss ? ', boss' : ''}`;
+        const about = run ? `<em>Continue from wave ${LF.runWave(run)}</em>` : `${m.layers.length} layer${m.layers.length > 1 ? 's' : ''}, ${m.waves} waves${m.boss ? ', boss' : ''}`;
         html += `<button class="lv${open ? '' : ' locked'}${m.id === nextId ? ' upnext' : ''}" data-a="play" data-id="${m.id}" ${open ? '' : 'aria-disabled="true"'}>
           <span class="id">${m.id}</span><span><b>${esc(m.name)}${pips}</b><small>${about}</small></span>
           <span class="stars" aria-label="${stars} of 3 stars">${open ? [0, 1, 2].map((i) => (i < stars ? '<i>&#9733;</i>' : '&#9733;')).join('') : svg('lock', '#8f98a7', 20)}</span></button>`;
@@ -205,14 +205,15 @@
     }
     const E = LF.mapById('E'), eo = LF.levelUnlocked(E), er = LF.savedRun('E');
     html += `<div class="stage-h" style="--c:#b67dff"><b>&infin;</b><span>Endless</span><small>Unlimited waves</small></div><div class="lgrid">
-      <button class="lv${eo ? '' : ' locked'}" data-a="play" data-id="E"><span class="id">${svg('infinity', '#b67dff', 30)}</span><span><b>${E.name}</b><small>${er ? `<em>Continue from wave ${er.wave + 1}</em>` : `3 layers, a boss every 10 waves`}</small></span><span class="stars best">${eo ? 'Best ' + Save.data.endlessBest : svg('lock', '#8f98a7', 20)}</span></button></div></div>`;
+      <button class="lv${eo ? '' : ' locked'}" data-a="play" data-id="E"><span class="id">${svg('infinity', '#b67dff', 30)}</span><span><b>${E.name}</b><small>${er ? `<em>Continue from wave ${LF.runWave(er)}</em>` : `3 layers, a boss every 10 waves`}</small></span><span class="stars best">${eo ? 'Best ' + Save.data.endlessBest : svg('lock', '#8f98a7', 20)}</span></button></div></div>`;
     setScreen('levels', html);
     R.setGame(null);
   };
   /* A level you left part-way: carry on, or start it again? */
   function askRun(m, run) {
-    modal(`<h2>${m.endless ? 'Endless' : m.id + ' ' + esc(m.name)}</h2><p>You left this one at wave ${run.wave + 1}, with ${run.lives} ${run.lives === 1 ? 'life' : 'lives'} and ${run.towers.length} tower${run.towers.length === 1 ? '' : 's'}.</p>
-      <div class="col"><button class="btn white" data-a="resume" data-id="${m.id}">${svg('play', '#111', 20)}Continue from wave ${run.wave + 1}</button><button class="btn" data-a="fresh" data-id="${m.id}">${svg('restart', '#fff', 20)}Start again</button><button class="btn" data-a="closemodal">Cancel</button></div>`);
+    const w = LF.runWave(run);
+    modal(`<h2>${m.endless ? 'Endless' : m.id + ' ' + esc(m.name)}</h2><p>You left this one at wave ${w}, with ${run.lives} ${run.lives === 1 ? 'life' : 'lives'} and ${run.towers.length} tower${run.towers.length === 1 ? '' : 's'}.</p>
+      <div class="col"><button class="btn white" data-a="resume" data-id="${m.id}">${svg('play', '#111', 20)}Continue from wave ${w}</button><button class="btn" data-a="fresh" data-id="${m.id}">${svg('restart', '#fff', 20)}Start again</button><button class="btn" data-a="closemodal">Cancel</button></div>`);
   }
 
   /* ---------- game ---------- */
@@ -224,17 +225,16 @@
     if (resume && run) { try { g = LF.Game.restore(map, meta, run); } catch (e) { g = null; } }
     if (!g) { LF.dropRun(id); g = new LF.Game(map, meta); }
     S.game = g; S.paused = false; S.speed = Save.data.settings.speed || 1; S.sel = null; S.aim = null; S.focusCard = null; S.undo = null; S.demo = null;
-    clearHints();
     setScreen('game', hudHtml(g));
     R.setGame(g);
     R.view.hand = 0; R.view.t = R.view.target = 0; R.view.sway = 0;
-    setPaused(false);
+    setPaused(g.started); // back in the middle of a wave: look around first, then press Resume
     buildLayerBar(); buildAbilities();
     UI.layout();
     updateHud();
     if (map.id === '1.1') hint('build', 'Tap a tile next to the road to build a tower.');
     else if (g.nL > 1) hint('layers', `This level has ${g.nL} layers. Anything that gets past you here falls down the shaft to the next one.`, 14000);
-    toast(`${map.endless ? 'Endless' : map.id + ' ' + map.name}${map.endless ? '' : ': ' + map.waves + ' waves'}`, null, 2200);
+    if (!g.started) toast(`${map.endless ? 'Endless' : map.id + ' ' + map.name}${map.endless ? '' : ': ' + map.waves + ' waves'}`, null, 2200);
   };
   function hudHtml(g) {
     return `<div class="hud" id="hud">
@@ -297,7 +297,7 @@
       const f = $('#bFan'); if (f) f.classList.toggle('on', R.view.target > 0.5);
     }
     const segs = root.querySelectorAll('#eSeg i'); segs.forEach((s, i) => s.classList.toggle('on', i < g.energy));
-    set('eTime', g.energy >= g.energyMax ? 'Full' : Math.ceil((g.energyPeriod - g.energyT) / (1 + g.meta.energyRegen)) + 's');
+    set('eTime', g.energy >= g.energyMax ? 'Full' : !g.started ? '' : Math.ceil((g.energyPeriod - g.energyT) / (1 + g.meta.energyRegen)) + 's');
     root.querySelectorAll('.ab').forEach((b) => { const ok = g.energy >= LF.ABILITIES[b.dataset.n].cost; b.classList.toggle('off', !ok); b.classList.toggle('aim', S.aim === b.dataset.n); });
     updateNext();
     if (S.sel && S.sel.tower) refreshTowerSheet();
@@ -320,18 +320,31 @@
   }
 
   /* ---------- taps on the map ---------- */
-  function tapGame(sx, sy) {
+  const usable = (c) => c && (c.kind === 'plat' || c.kind === 'dep');
+  /* A finger is wider than a small tile: a tap on the road right beside a tile means that tile. */
+  function nearTile(p) {
+    const g = S.game, reach = Math.min(0.35, 9 / R.tileSize());
+    let best = null, bd = reach;
+    for (let y = p.y - 1; y <= p.y + 1; y++) for (let x = p.x - 1; x <= p.x + 1; x++) {
+      if (!usable(g.cell(p.layer, x, y))) continue;
+      const d = Math.hypot(Math.max(x - p.fx, 0, p.fx - x - 1), Math.max(y - p.fy, 0, p.fy - y - 1));
+      if (d < bd) { bd = d; best = { layer: p.layer, x, y }; }
+    }
+    return best;
+  }
+  function tapGame(sx, sy, touch) {
     const g = S.game;
     if (!g || g.over || S.modal) return;
     if (S.aim) return aimTap(sx, sy);
-    const p = R.pick(sx, sy);
+    let p = R.pick(sx, sy);
     if (!p) { closeSheet(); return; }
+    if (touch && p.flat && !S.sel) { const c0 = g.cell(p.layer, p.x, p.y); if (!c0 || c0.kind === 'road') p = nearTile(p) || p; }
     if (p.stack) { R.view.hand = p.layer; R.view.target = 0; closeSheet(); LF.Audio.play('ui'); updateHud(); return; }
     if (p.x < 0 || p.y < 0 || p.x >= g.W || p.y >= g.H) { closeSheet(); return; }
     const t = g.towerAt(p.layer, p.x, p.y);
     if (t) { openTower(t); return; }
     const c = g.cell(p.layer, p.x, p.y);
-    if (c && (c.kind === 'plat' || c.kind === 'dep')) { openBuild(p.layer, p.x, p.y, c); return; }
+    if (usable(c)) { openBuild(p.layer, p.x, p.y, c); return; }
     closeSheet();
     if (c && c.kind === 'via') toast(`Shaft: anything that gets here drops to layer ${p.layer + 2}`, null, 2200);
     else if (c && c.kind === 'core') toast('The core. Each enemy that reaches it costs lives.', null, 2200);
@@ -357,7 +370,7 @@
     if (!g || g.over) return;
     if (S.aim === name) { endAim(); return; }
     const chk = g.canCast(name);
-    if (!chk.ok) { toast(chk.reason, null, 1400); LF.Audio.play('deny'); return; }
+    if (!chk.ok || !g.started) { toast(chk.ok ? 'Start the first wave, then use it' : chk.reason, null, 1600); LF.Audio.play('deny'); return; }
     closeSheet();
     if (R.view.target > 0.5) R.view.target = 0;
     const h = R.view.hand;
@@ -376,7 +389,7 @@
 
   /* ---------- sheets ---------- */
   function sheetEl() { return $('#sheet'); }
-  function showSheet(html) { const s = sheetEl(); s.innerHTML = html; s.classList.remove('off'); const h = $('#hud'); if (h) h.classList.add('sheet-open'); requestAnimationFrame(focusSel); }
+  function showSheet(html) { const s = sheetEl(); s.innerHTML = html; s.classList.remove('off'); s.scrollTop = 0; $('#toast').classList.add('off'); const h = $('#hud'); if (h) h.classList.add('sheet-open'); requestAnimationFrame(focusSel); }
   function closeSheet() {
     const s = sheetEl();
     if (s) s.classList.add('off');
@@ -431,8 +444,8 @@
     const g = S.game, sel = S.sel, t = S.focusCard;
     if (!t || !sel || sel.tower) return;
     const D = LF.TOWERS[t], chk = g.canBuild(t, sel.layer, sel.x, sel.y);
-    const what = t === 'drill' && sel.layer < g.nL - 1 ? `${D.desc} The dashed line is the road down there.` : D.desc;
-    const can = chk.ok ? '<b>Tap it again to build</b>' : chk.coins ? `You need ${D.cost - Math.floor(g.coins)} more coins` : chk.locked ? 'Unlock it in Research' : chk.reason;
+    const what = t === 'drill' && sel.layer < g.nL - 1 ? 'Fires down through the floor. The dashed line is the road below.' : D.desc;
+    const can = chk.ok ? '<b class="again">Tap it again to build</b>' : chk.coins ? `You need ${D.cost - Math.floor(g.coins)} more coins` : chk.locked ? 'Unlock it in Research' : chk.reason;
     setHtml($('#bdesc'), `<span class="t"><b>${D.name}.</b> ${what}<br><span style="color:${chk.ok ? 'var(--gold)' : '#ff8a94'}">${can}</span></span>${chk.ok ? `<button class="btn gold" data-a="build" data-t="${t}">Build</button>` : ''}`);
   }
   function focusCard(t) { S.focusCard = t; R.preview = t; refreshBuildSheet(); requestAnimationFrame(focusSel); }
@@ -440,9 +453,10 @@
     const g = S.game, sel = S.sel;
     if (!sel || sel.tower) return;
     if (S.focusCard !== t) { focusCard(t); LF.Audio.play('ui'); return; }
-    if (g.canBuild(t, sel.layer, sel.x, sel.y).locked) { toast('Unlock it in Research', null, 1500); return; }
+    if (!g.canBuild(t, sel.layer, sel.x, sel.y).ok) { nope($('#bdesc')); return; } // the reason is already on the sheet
     doBuild(t);
   }
+  function nope(el) { LF.Audio.play('deny'); el.classList.remove('nope'); void el.offsetWidth; el.classList.add('nope'); }
   function doBuild(t) {
     const g = S.game, sel = S.sel, chk = g.canBuild(t, sel.layer, sel.x, sel.y);
     if (!chk.ok) { toast(chk.reason, null, 1500); LF.Audio.play('deny'); return; }
@@ -532,7 +546,7 @@
     const g = S.game;
     for (const v of events) {
       if (v.e === 'wave') {
-        if (g.snap) LF.keepRun(g.snap);
+        LF.keepRun(g);
         if (v.w === 1) { doneHint('start'); doneHint('build'); }
         if (v.boss) toast('Boss wave', null, 1800);
         for (const q of new Set(g.spawnQ.filter((s) => s.wave === v.w).map((s) => s.type))) {
@@ -543,7 +557,8 @@
       } else if (v.e === 'leak') {
         const lb = $('#hLives'); if (lb) { lb.style.color = '#ff4d5a'; setTimeout(() => { lb.style.color = ''; }, 300); }
       } else if (v.e === 'end') {
-        setTimeout(() => { if (S.game === g) results(); }, 900);
+        const sum = settle(g); // paid out right away: closing the app now can't lose a win
+        setTimeout(() => { if (S.game === g) results(g, sum); }, 900);
       } else if (v.e === 'clear' && g.wave >= 2 && g.coins >= LF.TOWERS.miner.cost && !g.towers.some((t) => t.type === 'miner')) {
         hint('miner', 'Got coins to spare? Build a <b>Miner</b> on the crystals. They pay for research.', 20000);
       }
@@ -570,16 +585,17 @@
     if (S.aim) endAim();
     modal(`<h2>Paused</h2><p>${g.endless ? 'Endless' : g.map.id + ' ' + esc(g.map.name)}, wave ${g.wave}</p>
       <div class="col"><button class="btn white" data-a="resumeplay">${svg('play', '#111', 20)}Resume</button><button class="btn" data-a="closemodal">Build while paused</button><button class="btn" data-a="restart">${svg('restart', '#fff', 20)}Restart level</button><button class="btn" data-a="howto">${svg('help', '#fff', 20)}How to play</button><button class="btn" data-a="settings">${svg('gear', '#fff', 20)}Settings</button><button class="btn" data-a="quit">${svg('back', '#fff', 20)}Leave level</button></div>
-      <p class="note">Leaving is safe: you keep your crystals, and you can continue from the start of this wave.</p>`);
+      <p class="note">Leaving is safe. You keep your crystals and can carry on from this exact moment.</p>`);
   }
-  function results() {
-    const g = S.game;
-    if (!g) return;
+  function settle(g) {
     const E = LF.mapById('E'), was = { bands: LF.BANDS.map((_, i) => LF.bandOpen(i + 1)), endless: LF.levelUnlocked(E) };
-    const res = LF.bankRun(g, true);
-    const won = g.won, stars = res.stars, news = [];
+    const res = LF.bankRun(g, true), news = [];
     if (!was.endless && LF.levelUnlocked(E)) news.push(['infinity', '#b67dff', 'Endless is open.']);
     LF.BANDS.forEach((B, i) => { if (!was.bands[i] && LF.bandOpen(i + 1)) news.push(['roots', '#ffc94a', `Research band ${i + 1}, ${B.name}, is open.`]); });
+    return { res, news };
+  }
+  function results(g, { res, news }) {
+    const won = g.won, stars = res.stars;
     const starSvg = (on) => `<i>${svg('star', on ? '#ffc94a' : '#30343d', 44)}</i>`;
     const loot = LF.RES_KEYS.filter((r) => res.got[r] > 0).map((r) => `<span>${resIcon(r, 18)}+${fmt(res.got[r])} <small>${LF.RES[r].name}</small></span>`).join('') || '<span><small>No crystals this time</small></span>';
     const idx = LF.CAMPAIGN.indexOf(g.map), next = idx >= 0 ? LF.CAMPAIGN[idx + 1] : null, ready = LF.researchReady();
@@ -599,12 +615,13 @@
     S.game = null;
   }
   function settings() {
-    const st = Save.data.settings;
+    const st = Save.data.settings, mm = (q) => window.matchMedia && matchMedia(q).matches;
+    const inTab = mm('(pointer: coarse)') && !mm('(display-mode: standalone)') && !navigator.standalone;
     modal(`<h2>Settings</h2>
       <div class="toggle">Sound effects<button data-a="tog" data-k="sound" class="${st.sound ? 'on' : ''}" aria-label="Sound effects" aria-pressed="${st.sound}"></button></div>
       <div class="toggle">Screen shake<button data-a="tog" data-k="shake" class="${st.shake ? 'on' : ''}" aria-label="Screen shake" aria-pressed="${st.shake}"></button></div>
       <div class="col"><button class="btn white" data-a="closemodal">Done</button>${S.game ? '' : '<button class="btn red" data-a="reset">Reset all progress</button>'}</div>
-      <p class="note">Layerfall ${LF.VERSION}. Your progress is saved on this device.</p>`);
+      <p class="note">${inTab ? 'Add this page to your home screen to play full screen, even offline.<br>' : ''}Layerfall ${LF.VERSION}. Your progress is saved on this device.</p>`);
   }
   function howto() {
     const keys = window.matchMedia && matchMedia('(hover: hover) and (pointer: fine)').matches;
@@ -650,7 +667,7 @@
       }
       case 'resume': LF.Audio.play('ui'); UI.startLevel(b.dataset.id, true); break;
       case 'fresh': LF.Audio.play('ui'); UI.startLevel(b.dataset.id, false); break;
-      case 'research': closeModal(); S.game = null; LF.Audio.play('ui'); LF.ResearchView.open(); break;
+      case 'research': closeModal(); clearHints(); S.game = null; LF.Audio.play('ui'); LF.ResearchView.open(); break;
       case 'howto': LF.Audio.play('ui'); howto(); break;
       case 'settings': LF.Audio.play('ui'); settings(); break;
       case 'closemodal': closeModal(); LF.Audio.play('ui'); if (S.screen === 'game' && !g) UI.showLevels(); break;
@@ -668,7 +685,10 @@
       case 'pause': if (S.paused) setPaused(false); else setPaused(true); LF.Audio.play('ui'); break;
       case 'pausemenu': pauseMenu(); break;
       case 'resumeplay': closeModal(); setPaused(false); LF.Audio.play('ui'); break;
-      case 'restart': closeModal(); if (g) { LF.bankRun(g, false); UI.startLevel(g.map.id, false); } break;
+      case 'restart':
+        if (!g) break;
+        if (g.wave > 1 && !b.dataset.sure) { modal(`<h2>Restart this level?</h2><p>Your towers go and you start from wave 1. You keep the crystals you've mined.</p><div class="col"><button class="btn white" data-a="closemodal">Keep playing</button><button class="btn red" data-a="restart" data-sure="1">Restart</button></div>`); break; }
+        closeModal(); LF.bankRun(g, false); UI.startLevel(g.map.id, false); break;
       case 'quit': closeModal(); if (g && !g.over) LF.leaveRun(g); S.game = null; UI.showMenu(); break;
       case 'speed': nextSpeed(); break;
       case 'layer': toLayer(+b.dataset.l); break;

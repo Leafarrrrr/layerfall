@@ -1,20 +1,26 @@
 /* Layerfall offline copy. tools/release.py stamps the version here and on every file in index.html,
    so one release is always played as a whole: never half old files, half new. */
-const V = '1.0.0';
+const V = '1.0.1';
 const CACHE = 'layerfall-' + V;
-const FILES = [
+const GAME = [
   './', 'index.html', 'manifest.webmanifest',
   ...['css/game.css', 'js/data.js', 'js/art.js', 'js/engine.js', 'js/save.js', 'js/render.js',
     'js/audio.js', 'js/ui.js', 'js/research.js', 'js/main.js'].map((f) => f + '?v=' + V),
+];
+const EXTRAS = [
   'fonts/DINish-Regular.woff2', 'fonts/DINish-SemiBold.woff2', 'fonts/DINish-Bold.woff2',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png',
 ];
 
 self.addEventListener('install', (e) => {
-  // One missing file shouldn't stop the rest from being saved for offline play.
-  e.waitUntil(caches.open(CACHE)
-    .then((c) => Promise.all(FILES.map((f) => c.add(new Request(f, { cache: 'reload' })).catch(() => {}))))
-    .then(() => self.skipWaiting()));
+  // The game's own files are all or nothing. If one can't be downloaded, this version isn't installed and the
+  // last complete one keeps working offline. Fonts and icons are only nice to have.
+  e.waitUntil(caches.open(CACHE).then(async (c) => {
+    const get = (f) => new Request(f, { cache: 'reload' });
+    await c.addAll(GAME.map(get));
+    await Promise.all(EXTRAS.map((f) => c.add(get(f)).catch(() => {})));
+    await self.skipWaiting();
+  }));
 });
 
 self.addEventListener('activate', (e) => {
@@ -29,15 +35,23 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
-  const stamped = url.searchParams.has('v');
+  const stamped = url.searchParams.has('v'), extra = /\/(fonts|icons)\//.test(url.pathname);
   e.respondWith((async () => {
     const cache = await caches.open(CACHE), saved = await cache.match(req, { ignoreSearch: !stamped });
     // Stamped files, fonts and icons never change within a release: no network needed.
-    if (saved && (stamped || /\/(fonts|icons)\//.test(url.pathname))) return saved;
+    if (saved && (stamped || extra)) return saved;
     const fresh = fetch(url.href, { cache: 'no-cache', credentials: 'same-origin' });
-    e.waitUntil(fresh.then((res) => { if (res.ok && !res.redirected) return cache.put(req, res.clone()); }).catch(() => {}));
-    if (!saved) return fresh.catch(async () => (req.mode === 'navigate' && (await cache.match('index.html'))) || Response.error());
-    // The page itself: the newest when online, the saved one when offline or on a slow connection.
+    if (!saved) {
+      try {
+        const res = await fresh;
+        if (extra && res.ok) e.waitUntil(cache.put(req, res.clone())); // one that didn't make it during install
+        return res;
+      } catch (err) {
+        return (req.mode === 'navigate' && (await cache.match('index.html'))) || Response.error();
+      }
+    }
+    // The page itself: the newest when online, the saved one when offline or on a slow connection. It isn't saved
+    // here: a new page next to old scripts would be a broken game. The new version brings its own copy.
     const slow = new Promise((r) => setTimeout(() => r(saved), 2500));
     return Promise.race([fresh.then((res) => (res.ok ? res : saved), () => saved), slow]);
   })());

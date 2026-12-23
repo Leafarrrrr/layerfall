@@ -42,7 +42,7 @@ with sync_playwright() as p:
     ev("LF.UI.startLevel('1.1', false)")
     ev("LF.App.game.build('pulse', 0, 3, 2)")
     ev(FORWARD, 3)
-    ev("LF.App.game.mined.jade += 50")
+    ev("LF.App.game.mined.jade = 50; LF.App.game.earned.jade = 0")
     click("[data-a=pause]")
     click("[data-a=pausemenu]")
     click("[data-a=quit]", 400)
@@ -62,11 +62,13 @@ with sync_playwright() as p:
     click("[data-a=resume]", 300)
     g = ev("(() => { const g = LF.App.game; return { id: g.map.id, wave: g.wave, towers: g.towers.length, mined: g.mined.jade }; })()")
     check("continues with the same towers and no double crystals", g["id"] == "1.1" and g["towers"] == 1 and g["mined"] == 0, json.dumps(g))
+    click("[data-a=resumeplay]")
 
     # ---- the app is closed in the middle of a wave ----
     ev("LF.App.game.mined.jade += 33.7")
     ev(FORWARD, 1)
     before = ev("LF.Save.data.res.jade")
+    ev("LF.App.game.mined.jade += 0.01; window.dispatchEvent(new Event('pagehide'))")
     pg.reload()
     pg.wait_for_timeout(600)
     check("run survives closing the app", ev("!!LF.savedRun('1.1')"))
@@ -78,7 +80,69 @@ with sync_playwright() as p:
     check("starting again still pays the crystals from the closed run", held >= 33 and after == before + held, f"{before} + {held} -> {after}")
     check("fresh start is really fresh", ev("[LF.App.game.wave, LF.App.game.towers.length]") == [0, 0])
 
+    # ---- Continue carries on from the exact moment, enemies and all ----
+    ev("LF.Save.reset(); LF.UI.startLevel('1.1', false)")
+    ev("for (const [x, y] of [[3, 2], [5, 2]]) LF.App.game.build('pulse', 0, x, y)")
+    ev("(() => { const g = LF.App.game; for (let k = 0; k < 6; k++) { g.callNext(); for (let i = 0; i < 90; i++) g.step(1 / 60); } LF.UI.onEvents(g.events.splice(0)); })()")
+    state = "(() => { const g = LF.App.game; return { wave: g.wave, coins: g.coins, lives: g.lives, time: Math.round(g.time * 100), foes: g.enemies.length, queue: g.spawnQ.length, hp: Math.round(g.enemies.reduce((a, e) => a + e.hp, 0)), at: Math.round(g.enemies.reduce((a, e) => a + e.d, 0)), left: Object.values(g.waveLeft).filter((v) => v > 0).reduce((a, v) => a + v, 0), kills: g.towers.map((t) => t.kills) }; })()"
+    ev("LF.App.paused = true")  # hold still while we compare
+    was = ev(state)
+    check("there are enemies out and more on the way", was["foes"] > 3 and was["queue"] > 3, json.dumps(was))
+    ev("LF.leaveRun(LF.App.game); LF.App.game = null; LF.UI.showMenu()")
+    label = pg.locator(".mi.main small").inner_text()
+    check("Continue names the wave you're on", label.endswith(f"wave {was['wave']}"), label)
+    click("[data-a=resume]", 400)
+    now = ev(state)
+    check("nothing on the board has changed", now == was, f"{json.dumps(was)} -> {json.dumps(now)}")
+    check("it waits, paused, until you press Resume", ev("LF.App.paused") is True and pg.locator(".pausebar").is_visible())
+    end = ev("(() => { const g = LF.App.game; g.lives = 1e6; let n = 0; while (!g.over && n < 60 * 60 * 30) { g.step(1 / 60); n++; } g.events.length = 0; return [g.won, g.clearedWave, g.enemies.length]; })()")
+    check("and the level can still be finished", end == [True, 15, 0], str(end))
+
+    # ---- the three ways to get free crystals or skip enemies in 1.0.0 ----
+    ev("LF.Save.reset(); LF.UI.startLevel('1.1', false)")
+    ev("(() => { const g = LF.App.game; while (g.wave < 15) g.callNext(); g.step(1 / 60); LF.UI.onEvents(g.events.splice(0)); LF.leaveRun(g); LF.UI.startLevel('1.1', true); })()")
+    n = ev("[LF.App.game.spawnQ.length + LF.App.game.enemies.length, LF.App.game.wave]")
+    check("calling every wave, leaving and continuing doesn't remove a single enemy", n[0] > 150 and n[1] == 15, str(n))
+    ev("LF.Save.reset(); LF.UI.startLevel('1.1', false); LF.App.game.build('miner', 0, 10, 2)")
+    ev("(() => { const g = LF.App.game; for (let i = 0; i < 60 * 600; i++) g.step(1 / 60); })()")
+    check("waiting before wave 1 earns nothing", ev("[LF.App.game.mined.jade, LF.App.game.energy]") == [0, 2])
+    ev("LF.App.game.lives = 1e6; LF.App.game.callNext()")
+    banked = []
+    for _ in range(5):
+        ev("(() => { const g = LF.App.game; for (let i = 0; i < 60 * 4; i++) g.step(1 / 60); g.events.length = 0; LF.leaveRun(g); LF.UI.startLevel('1.1', true); })()")
+        banked.append(ev("LF.Save.data.res.jade"))
+    total = ev("LF.Save.data.res.jade + LF.App.game.mined.jade + LF.App.game.earned.jade")
+    check("leaving over and over pays exactly what was mined", abs(total - 20 / 3) < 0.05, f"{banked} total {total}")
+    click("[data-a=pausemenu]", 200)
+    ev("LF.App.game.wave = 4")
+    click("[data-a=restart]", 200)
+    check("restarting part-way asks first", ev("LF.App.game.wave") == 4 and "Restart this level?" in pg.locator("#modal").inner_text())
+    click("#modal [data-a=closemodal]", 200)
+    check("and can be cancelled", ev("[LF.App.game.wave, LF.App.modal]") == [4, False])
+
+    # ---- a win counts even if the app is closed before the results show ----
+    ev("LF.Save.reset(); LF.UI.startLevel('1.1', false); LF.App.game.build('pulse', 0, 3, 2); LF.App.game.callNext(); LF.App.game.earned.jade = 25; LF.App.game.finish(true)")
+    pg.wait_for_timeout(120)
+    pg.reload()
+    pg.wait_for_timeout(500)
+    check("win is saved at once", ev("LF.cleared('1.1') && LF.Save.data.res.jade === 105 && !LF.savedRun('1.1')"), str(ev("LF.Save.data.res")))
+
+    # ---- saves from version 1.0.0, and maps that changed ----
+    old = '{"v":1,"res":{"jade":7},"levels":{"1.1":{"stars":2,"best":14}},"runs":{"1.2":{"id":"1.2","wave":4,"coins":77,"lives":18,"maxLives":20,"energy":3,"energyT":2,"towers":[{"type":"pulse","layer":0,"x":3,"y":1,"lv":2,"spent":60,"mode":"first"}],"mined":{"jade":3,"cobalt":0,"amethyst":0},"earned":{"jade":0,"cobalt":0,"amethyst":0},"kills":{},"cleared":4,"at":5}},"lastRun":"1.2"}'
+    ev("(s) => localStorage.setItem('layerfall.v1', s)", old)
+    pg.reload()
+    pg.wait_for_timeout(500)
+    check("an old save still offers wave 5", pg.locator(".mi.main small").inner_text().endswith("wave 5"))
+    click("[data-a=resume]", 400)
+    r = ev("(() => { const g = LF.App.game; return [g.wave, g.coins, g.towers.length, g.towers[0] && g.towers[0].lv, g.started]; })()")
+    check("an old save loads", r == [4, 77, 1, 2, False], str(r))
+    ev("(() => { const g = LF.App.game; g.callNext(); for (let i = 0; i < 300; i++) g.step(1 / 60); const s = g.save(); s.enemies[0].path = 7; LF.Save.data.runs['1.2'] = s; LF.UI.startLevel('1.2', true); })()")
+    r = ev("[LF.App.game.wave, LF.App.game.enemies.length, LF.App.game.started, LF.App.game.towers.length]")
+    check("if a map changed, that wave is played again", r == [4, 0, False, 1], str(r))
+    check("a big Endless save stays small", ev("(() => { const g = new LF.Game(LF.mapById('E'), LF.emptyMeta()); while (g.wave < 30) g.callNext(); for (let i = 0; i < 1200; i++) g.step(1 / 60); return JSON.stringify(g.save()).length; })()") < 250000)
+
     # ---- damaged saves ----
+    ev("LF.App.game = null; LF.UI.showMenu()")  # an open level would save itself over these
     for bad in ["{", "null", "[]", '{"res":5,"runs":{"1.1":{"wave":3}},"levels":null,"settings":"x"}', '{"runs":{"9.9":{"towers":[]}},"lastRun":"9.9"}']:
         ev("(s) => localStorage.setItem('layerfall.v1', s)", bad)
         pg.reload()

@@ -2,7 +2,7 @@
 window.LF = window.LF || {};
 (function (LF) {
   'use strict';
-  LF.VERSION = '1.0.0';
+  LF.VERSION = '1.0.1';
   LF.LAYER_COLORS = ['#f2dfb4', '#3ed3e2', '#b67dff', '#ff7aa8'];
   LF.LAYER_TINTS = ['#ffa733', '#2fd3e6', '#a86bff', '#ff6a9e']; // the stone itself: warm at the top, colder as you go down
   LF.layerNames = (n) => (n === 1 ? ['Top'] : n === 2 ? ['Top', 'Bottom'] : ['Top', 'Middle', 'Bottom']);

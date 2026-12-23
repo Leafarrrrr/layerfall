@@ -69,17 +69,36 @@ def tap_sel(pg, sel, wait=300):
 
 
 def tap_tile(pg, layer, x, y, wait=350):
+    # the board slides when a sheet opens or closes: aim once it has stopped, like a person would
+    pg.wait_for_function("(() => { const f = LF.R.focus, v = LF.R.view; return Math.hypot(f.x - f.tx, f.y - f.ty) < 1 && v.t === v.target; })()")
     p = pg.evaluate("([l, x, y]) => LF.R.tileScreen(l, x, y)", [layer, x, y])
     tap(pg, p[0], p[1], wait)
 
 
+def notch(pg, t, r, b, l):
+    """Pretend the phone has a notch and a home bar (emulators don't)."""
+    pg.evaluate("(v) => { ['--st', '--sr', '--sb', '--sl'].forEach((k, i) => document.documentElement.style.setProperty(k, v[i] + 'px')); LF.R.resize(); LF.UI.layout(); }", [t, r, b, l])
+    pg.wait_for_timeout(250)
+
+
+def clear_of_notch(pg, name, t, r, b, l):
+    bad = pg.evaluate("""([t, r, b, l]) => { const w = innerWidth, h = innerHeight, out = [];
+      for (const el of document.querySelectorAll('.top > *, .lt, .ab, .next, .sheet:not(.off), .hint:not(.hidden), .pausebar button, .toast:not(.off), .box, .rplay, .rtip, .ib, .mi, .brand')) {
+        const q = el.getBoundingClientRect(); if (!q.width || el.classList.contains('sp')) continue;
+        if (q.left < l - 1 || q.right > w - r + 1 || q.top < t - 1 || q.bottom > h - b + 1) out.push(`${el.className || el.id}: ${[q.left, q.top, q.right, q.bottom].map(Math.round)}`); }
+      return out; }""", [t, r, b, l])
+    check(f"{name}: clear of the notch and home bar", not bad, "; ".join(bad))
+
+
 def fits(pg, name):
     """Nothing important may hang off the screen."""
+    pg.evaluate("() => Promise.race([Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))), new Promise((r) => setTimeout(r, 1500))]).then(() => 1)")
     bad = pg.evaluate("""() => { const w = innerWidth, h = innerHeight, out = [];
       for (const el of document.querySelectorAll('.top > *, .lt, .ab, .next, .sheet:not(.off), .hint:not(.hidden), .pausebar, .toast:not(.off), .box, .rplay, .mi, .brand')) {
         const r = el.getBoundingClientRect(); if (!r.width) continue;
         if (r.left < -1 || r.right > w + 1 || ((r.top < -1 || r.bottom > h + 1) && !el.closest('.screen, .modal'))) out.push(`${el.className || el.id}: ${[r.left, r.top, r.right, r.bottom].map(Math.round)} in ${w}x${h}`); }
       const nx = document.querySelector('.next'), box = nx && nx.getBoundingClientRect();
+      for (const el of document.querySelectorAll('.sheet:not(.off) .btn, .sheet:not(.off) .ib')) { const r = el.getBoundingClientRect(), top = document.elementFromPoint((r.left + r.right) / 2, r.bottom - 4); if (top !== el) out.push(`the sheet's ${el.textContent.trim() || 'close'} button is cut off or covered`); }
       if (box) for (const el of document.querySelectorAll('.ab, .energy')) { const r = el.getBoundingClientRect(); if (r.right > box.left + 1 && r.left < box.right - 1 && r.bottom > box.top + 1 && r.top < box.bottom - 1) out.push(`${el.className} is under the wave button`); }
       return out; }""")
     check(f"{name}: everything fits", not bad, "; ".join(bad))
@@ -102,6 +121,14 @@ with sync_playwright() as p:
     tap_sel(pg, "[data-a=levels]")
     shot(pg, "02-levels")
     tap_sel(pg, "[data-a=play][data-id='1.1']", 900)
+    edge = pg.evaluate("""() => { const g = LF.App.game, kind = (x, y) => (g.cell(0, x, y) || {}).kind;
+      for (let y = 0; y < g.H; y++) for (let x = 0; x < g.W; x++) if (kind(x, y) === 'plat' && kind(x + 1, y) === 'road' && kind(x + 2, y) !== 'road') {
+        const c = LF.R.tileScreen(0, x, y), s = LF.R.tileSize(); return { x, y, near: [c[0] + s * 0.5 + 6, c[1]], mid: [c[0] + s, c[1]] }; } }""")
+    tap(pg, *edge["near"], 400)
+    check("a tap just beside a tile picks that tile", pg.evaluate("LF.App.sel && [LF.App.sel.x, LF.App.sel.y]") == [edge["x"], edge["y"]], json.dumps(edge))
+    tap_sel(pg, "[data-a=close]")
+    tap(pg, *edge["mid"], 300)
+    check("a tap on the middle of the road picks nothing", pg.evaluate("LF.App.sel") is None)
     shot(pg, "03-level-start")
     fits(pg, "level start")
     tap_tile(pg, 0, 3, 2, 500)
@@ -159,13 +186,19 @@ with sync_playwright() as p:
     tap_sel(pg, ".pausebar [data-a=pausemenu]", 400)
     shot(pg, "09-pause-menu")
     fits(pg, "pause menu")
-    before = pg.evaluate("(() => { const g = LF.App.game; return { wave: g.wave, snap: g.snap.wave }; })()")
+    look = "(() => { const g = LF.App.game; return [g.wave, g.coins, g.lives, g.enemies.length, g.spawnQ.length, g.towers.length]; })()"
+    before = pg.evaluate(look)
     tap_sel(pg, "[data-a=quit]", 900)
     check("continue is offered", pg.locator("[data-a=resume]").count() == 1)
     shot(pg, "10-menu-continue")
     fits(pg, "menu with continue")
     tap_sel(pg, "[data-a=resume]", 800)
-    check("continues at the start of that wave", pg.evaluate("LF.App.game.wave") in (before["wave"], before["snap"]))
+    after = pg.evaluate(look)
+    check("continues from the exact moment you left", after == before, f"{before} -> {after}")
+    check("waits for you, paused", pg.evaluate("LF.App.paused"))
+    fits(pg, "continued")
+    tap_sel(pg, ".pausebar [data-a=resumeplay]", 400)
+    check("then carries on", pg.evaluate("LF.App.paused") is False)
     check("run isn't lost by looking and leaving", pg.evaluate("(() => { LF.leaveRun(LF.App.game); return !!LF.savedRun('1.1'); })()"))
 
     # ---- finish the level, then results and research ----
@@ -226,8 +259,12 @@ with sync_playwright() as p:
     tap_sel(pg, "[data-a=close]")
 
     # ---- landscape ----
+    pg.evaluate("""() => { const cv = document.getElementById('cv'); window.__blank = 0; const real = (window.__layout = LF.UI.layout);
+      LF.UI.layout = () => { real(); setTimeout(() => { const x = document.createElement('canvas').getContext('2d', { willReadFrequently: true }); x.drawImage(cv, -(cv.width >> 1), -(cv.height >> 1)); if (!x.getImageData(0, 0, 1, 1).data[3]) window.__blank++; }, 0); }; }""")
     pg.set_viewport_size({"width": 844, "height": 390})
     pg.wait_for_timeout(700)
+    check("turning the phone never shows a blank frame", pg.evaluate("window.__blank") == 0, str(pg.evaluate("window.__blank")))
+    pg.evaluate("LF.UI.layout = window.__layout")
     shot(pg, "19-landscape")
     fits(pg, "landscape level")
     tap_sel(pg, "[data-a=pause]", 400)
@@ -252,7 +289,8 @@ with sync_playwright() as p:
     fits(pg, "landscape research")
 
     # ---- other screen sizes: every screen has to fit ----
-    for w, h, tag in [(320, 568, "tiny"), (375, 667, "se"), (360, 740, "android"), (430, 932, "max"), (667, 375, "se-land"), (740, 360, "android-land"), (932, 430, "max-land"), (820, 1180, "tablet"), (1180, 820, "tablet-land"), (1440, 900, "desktop")]:
+    for w, h, tag in [(320, 568, "tiny"), (375, 667, "se"), (360, 740, "android"), (430, 932, "max"), (667, 375, "se-land"), (740, 360, "android-land"), (932, 430, "max-land"), (820, 1180, "tablet"), (1180, 820, "tablet-land"), (1440, 900, "desktop"),
+                      (390, 664, "iphone-tab"), (750, 342, "iphone-tab-land"), (375, 553, "se-tab"), (667, 331, "se-tab-land"), (360, 616, "android-tab"), (740, 290, "android-tab-land"), (568, 320, "tiny-land"), (320, 454, "tiny-tab")]:
         pg.set_viewport_size({"width": w, "height": h})
         pg.evaluate("LF.UI.showMenu()")
         pg.wait_for_timeout(450)
@@ -261,16 +299,74 @@ with sync_playwright() as p:
             shot(pg, f"size-{tag}-menu")
         pg.evaluate("LF.UI.startLevel('2.1', true)")
         pg.wait_for_timeout(450)
+        fits(pg, f"{tag} level, paused")
+        pg.evaluate("document.querySelector('.pausebar [data-a=resumeplay]').click(); LF.App.speed = 1")
+        pg.wait_for_timeout(200)
         fits(pg, f"{tag} level")
         tile = pg.evaluate("LF.R.tileSize()")
-        check(f"{tag}: tiles are big enough to tap", tile >= 24, f"{tile:.0f}px")
+        reach = tile + 2 * min(0.35 * tile, 9)  # taps on the road beside a tile count too
+        check(f"{tag}: tiles are big enough to tap", tile >= 20 and reach >= 34, f"{tile:.0f}px, {reach:.0f}px with the forgiving edge")
         tap_tile(pg, 0, 3, 6, 400)
+        pg.evaluate("document.querySelector('.card[data-t=drill]').click()")
         fits(pg, f"{tag} build sheet")
+        check(f"{tag}: build sheet needs no scrolling", pg.evaluate("(() => { const s = document.querySelector('#sheet'); return s.scrollHeight - s.clientHeight; })()") < 3)
         shot(pg, f"size-{tag}-build")
         tap_sel(pg, "[data-a=close]", 200)
+        tap_tile(pg, 0, 6, 4, 400)
+        fits(pg, f"{tag} tower sheet")
+        check(f"{tag}: tower sheet is open", pg.locator("#bUp").count() == 1)
+        shot(pg, f"size-{tag}-tower")
+        pg.evaluate("LF.UI.showMenu(); LF.App.game = null; LF.ResearchView.open()")
+        for node in ("pulseDmg", "drill", "sniperFork"):
+            pg.evaluate("(id) => LF.ResearchView.onClick('rtip', { dataset: { id } })", node)
+            fits(pg, f"{tag} research, {node}")
+            shot(pg, f"size-{tag}-{node}")
 
-    # ---- offline ----
-    if args.browser == "edge" or args.url:
+    # ---- phones with a notch, both ways up ----
+    for w, h, tag, inset in [(393, 852, "notch", (59, 0, 34, 0)), (852, 393, "notch-land", (0, 59, 21, 59)), (844, 390, "iphone14-land", (0, 47, 21, 47)), (812, 375, "mini-land", (0, 50, 21, 50))]:
+        pg.set_viewport_size({"width": w, "height": h})
+        pg.evaluate("LF.UI.showMenu()")
+        notch(pg, *inset)
+        clear_of_notch(pg, f"{tag} menu", *inset)
+        shot(pg, f"{tag}-1-menu")
+        pg.evaluate("LF.UI.startLevel('2.1', true)")
+        pg.wait_for_timeout(400)
+        clear_of_notch(pg, f"{tag} paused", *inset)
+        shot(pg, f"{tag}-2-paused")
+        pg.evaluate("document.querySelector('.pausebar [data-a=resumeplay]').click()")
+        tap_tile(pg, 0, 3, 6, 400)
+        tap_sel(pg, ".card[data-t=drill]", 400)
+        clear_of_notch(pg, f"{tag} build sheet", *inset)
+        fits(pg, f"{tag} build sheet")
+        check(f"{tag}: build sheet needs no scrolling", pg.evaluate("(() => { const s = document.querySelector('#sheet'); return s.scrollHeight - s.clientHeight; })()") < 3)
+        shot(pg, f"{tag}-3-build")
+        tap_sel(pg, "[data-a=close]", 250)
+        tap_tile(pg, 0, 6, 4, 400)
+        fits(pg, f"{tag} tower sheet")
+        shot(pg, f"{tag}-5-tower")
+        pg.evaluate("LF.App.game = null; LF.ResearchView.open()")
+        pg.wait_for_timeout(300)
+        clear_of_notch(pg, f"{tag} research", *inset)
+        shot(pg, f"{tag}-4-research")
+    notch(pg, 0, 0, 0, 0)
+
+    # ---- offline: the server really goes away ----
+    if not args.url:
+        pg.set_viewport_size({"width": 390, "height": 844})
+        pg.goto(URL)
+        ready = pg.evaluate("async () => { if (!navigator.serviceWorker) return 'no service workers here'; const r = await navigator.serviceWorker.ready; for (let i = 0; i < 40 && !navigator.serviceWorker.controller; i++) await new Promise(q => setTimeout(q, 100)); return !!r.active; }")
+        check("offline copy is ready", ready is True, str(ready))
+        srv.shutdown()
+        srv.server_close()
+        pg.reload()
+        pg.wait_for_timeout(1500)
+        check("starts with no server at all", pg.evaluate("!!(window.LF && LF.App && LF.App.demo)"))
+        check("fonts work with no server", pg.evaluate("document.fonts.check('600 16px DINish')"))
+        tap_sel(pg, "[data-a=levels]")
+        tap_sel(pg, "[data-a=play][data-id='1.2']", 700)
+        check("plays with no server", pg.evaluate("LF.App.game && LF.App.game.map.id") == "1.2")
+        shot(pg, "25-offline")
+    elif args.browser == "edge":  # Playwright's WebKit can't fake being offline
         pg.set_viewport_size({"width": 390, "height": 844})
         pg.goto(URL)
         ready = pg.evaluate("async () => { const r = await navigator.serviceWorker.ready; await new Promise(r => setTimeout(r, 1200)); return !!r.active; }")

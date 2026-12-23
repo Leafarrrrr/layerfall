@@ -5,6 +5,7 @@
   const key = (x, y) => x + ',' + y;
   const FALL_TIME = 0.6;
   LF.FALL_TIME = FALL_TIME;
+  const trim = (o) => { const c = {}; for (const k in o) c[k] = typeof o[k] === 'number' ? Math.round(o[k] * 1000) / 1000 : o[k]; return c; };
 
   /* ---------- paths ---------- */
   function posAt(path, d) {
@@ -114,8 +115,7 @@
       this.sealed = {}; this.collapseT = 0;
       this.events = []; this.rng = LF.rng(1234567);
       this.nextId = 1; this.towerMap = new Map();
-      this.over = false; this.won = false; this.snap = null;
-      this.frostPulseT = 0;
+      this.over = false; this.won = false;
     }
     ev(o) { this.events.push(o); }
 
@@ -188,7 +188,6 @@
     nextWaveGroups() { return this.wave < this.totalWaves ? LF.makeWave(this.map, this.wave + 1) : null; }
     startWave() {
       if (this.wave >= this.totalWaves || this.over) return false;
-      this.snapshot();
       this.wave++; this.started = true; this.waveT = this.interval;
       const w = this.wave, groups = LF.makeWave(this.map, w), spawns = this.layers[0].paths;
       let t = 0.4, idx = 0, total = 0;
@@ -210,15 +209,16 @@
       this.startWave();
       return bonus;
     }
-    spawn(q) {
+    spawn(q) { this.enemies.push(this.foe(q)); }
+    foe(q) {
       const D = EN[q.type], p = this.layers[0].paths[q.path], s0 = p.segs[0];
       const hp = D.hp * LF.hpScale(q.wave) * LF.mapHp(this.map, q.wave);
-      this.enemies.push({
+      return {
         id: this.nextId++, type: q.type, layer: 0, path: q.path, d: 0, x: s0.x0, y: s0.y0, ang: s0.ang, fz: 0,
         hp, maxHp: hp, speed: D.speed * (1 + 0.004 * q.wave), bounty: D.bounty * (1 + 0.035 * (q.wave - 1)) * (1 + this.meta.bounty),
         air: !!D.air, armor: D.armor || 0, heal: !!D.heal, diver: !!D.diver, boss: !!D.boss, leak: D.leak, wave: q.wave, r: D.r,
         state: 'walk', slowF: 0, slowT: 0, frozenT: 0, anchorT: 0, heldT: 0, healCd: 1.5, dived: false, hitT: 0, dead: false,
-      });
+      };
     }
     resolve(e) {
       const w = e.wave;
@@ -234,28 +234,39 @@
       if (this.nL >= 3) this.earned.amethyst += 2;
       this.ev({ e: 'clear', w, bonus });
     }
-    snapshot() {
-      this.snap = {
-        id: this.map.id, wave: this.wave, coins: this.coins, lives: this.lives, maxLives: this.maxLives, energy: this.energy, energyT: this.energyT,
-        towers: this.towers.map((t) => ({ type: t.type, layer: t.layer, x: t.x, y: t.y, lv: t.lv, spent: t.spent, mode: t.mode })),
-        mined: Object.assign({}, this.mined), earned: Object.assign({}, this.earned), kills: Object.assign({}, this.kills), cleared: this.clearedWave, at: Date.now(),
+    /* The whole board, enemies and all, so Continue carries on from exactly this moment. (Shells in the air are the only thing left out.) */
+    save() {
+      return {
+        id: this.map.id, at: Date.now(), wave: this.wave, started: this.started, waveT: this.waveT, time: this.time, cleared: this.clearedWave,
+        coins: this.coins, lives: this.lives, maxLives: this.maxLives, energy: this.energy, energyT: this.energyT,
+        towers: this.towers.map((t) => trim({ type: t.type, layer: t.layer, x: t.x, y: t.y, lv: t.lv, spent: t.spent, mode: t.mode, kills: t.kills, dealt: t.dealt, cd: t.cd, aim: t.aim })),
+        enemies: this.enemies.filter((e) => !e.dead).map(trim), spawnQ: this.spawnQ.map(trim), strikes: this.strikes.map(trim),
+        sealed: trim(this.sealed), collapseT: this.collapseT,
+        mined: Object.assign({}, this.mined), earned: Object.assign({}, this.earned), kills: Object.assign({}, this.kills),
       };
     }
-    static restore(map, meta, snap) {
-      const g = new Game(map, meta), extra = Math.max(0, g.maxLives - (snap.maxLives || g.maxLives)); // Core shield bought since then still counts
-      g.wave = snap.wave || 0; g.coins = snap.coins || 0; g.lives = Math.max(1, snap.lives || 1) + extra; g.energy = snap.energy || 0; g.energyT = snap.energyT || 0;
-      for (const s of snap.towers) {
+    static restore(map, meta, run) {
+      const g = new Game(map, meta), extra = Math.max(0, g.maxLives - (run.maxLives || g.maxLives)); // Core shield bought since then still counts
+      g.wave = run.wave || 0; g.coins = run.coins || 0; g.lives = Math.max(1, run.lives || 1) + extra; g.energy = run.energy || 0; g.energyT = run.energyT || 0;
+      for (const s of run.towers) {
         // a map can change in an update: refund anything that no longer fits
         const c = g.cell(s.layer, s.x, s.y);
         if (!T[s.type] || !c || c.kind !== (s.type === 'miner' ? 'dep' : 'plat') || g.towerAt(s.layer, s.x, s.y)) { g.coins += s.spent || 0; continue; }
         const t = g.place(s.type, s.layer, s.x, s.y, s.spent); t.lv = s.lv || 1; t.mode = s.mode || 'first'; g.refresh(t);
+        t.kills = s.kills || 0; t.dealt = s.dealt || 0; if (s.cd > 0) t.cd = s.cd; if (s.aim !== undefined) t.aim = s.aim;
       }
-      g.mined = Object.assign(g.mined, snap.mined); g.earned = Object.assign(g.earned, snap.earned); g.kills = Object.assign({}, snap.kills);
-      g.clearedWave = snap.cleared || 0;
-      g.started = false; g.snap = snap;
+      g.mined = Object.assign(g.mined, run.mined); g.earned = Object.assign(g.earned, run.earned); g.kills = Object.assign({}, run.kills);
+      g.clearedWave = run.cleared || 0;
+      if (!run.enemies || !run.started) return g; // version 1.0.0 only kept the towers: that wave starts when you press Start
+      const road = (li, pi) => !!(g.layers[li] && g.layers[li].paths[pi]), queue = run.spawnQ || [];
+      const fits = run.enemies.every((e) => EN[e.type] && road(e.layer, e.path) && (e.state !== 'fall' || road(e.toLayer, e.toPath))) && queue.every((q) => EN[q.type] && road(0, q.path));
+      if (!fits) { g.wave = Math.max(0, g.wave - 1); return g; } // the map changed in an update: play that wave again
+      g.started = true; g.time = run.time || 0; g.waveT = run.waveT || 0; g.collapseT = run.collapseT || 0;
+      g.enemies = run.enemies.map((e) => Object.assign(g.foe({ type: e.type, path: 0, wave: e.wave }), e, { id: g.nextId++ }));
+      g.spawnQ = queue.map((q) => Object.assign({}, q)); g.strikes = (run.strikes || []).map((s) => Object.assign({}, s)); g.sealed = Object.assign({}, run.sealed);
+      for (const q of [...g.enemies, ...g.spawnQ]) g.waveLeft[q.wave] = (g.waveLeft[q.wave] || 0) + 1;
       return g;
     }
-    calm() { return !this.spawnQ.length && !this.enemies.length; }
 
     /* ----- abilities ----- */
     canCast(name) {
@@ -544,13 +555,13 @@
 
     /* ----- main step ----- */
     step(dt) {
-      if (this.over) return;
+      if (this.over || !this.started) return; // nothing runs until Start: no free crystals or energy for waiting
       this.time += dt;
       if (this.energy < this.energyMax) {
         this.energyT += dt * (1 + this.meta.energyRegen);
         if (this.energyT >= this.energyPeriod) { this.energyT -= this.energyPeriod; this.energy++; this.ev({ e: 'energy' }); }
       } else this.energyT = 0;
-      if (this.started && this.wave < this.totalWaves) { this.waveT -= dt; if (this.waveT <= 0) this.startWave(); }
+      if (this.wave < this.totalWaves) { this.waveT -= dt; if (this.waveT <= 0) this.startWave(); }
       while (this.spawnQ.length && this.spawnQ[0].at <= this.time) this.spawn(this.spawnQ.shift());
       for (const k in this.sealed) { this.sealed[k] -= dt; if (this.sealed[k] <= 0) delete this.sealed[k]; }
       if (this.collapseT > 0) this.collapseT -= dt;
