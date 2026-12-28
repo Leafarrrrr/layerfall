@@ -1,20 +1,65 @@
 <!doctype html>
-<html><head><meta charset="utf-8"><style>body{margin:0;background:#000}canvas{display:block}</style></head>
+<html><head><meta charset="utf-8"><title>Layerfall icon</title><style>body{margin:0;background:#000}canvas{display:block}#gl{display:none}</style></head>
 <body>
+<canvas id="gl"></canvas>
 <canvas id="a" width="1024" height="1024"></canvas>
 <canvas id="m" width="1024" height="1024"></canvas>
-<script src="../js/data.js"></script><script src="../js/art.js"></script><script src="../js/engine.js"></script><script src="../js/save.js"></script><script src="../js/ui.js"></script>
+<script src="../js/data.js"></script><script src="../js/art.js"></script><script src="../js/engine.js"></script><script src="../js/gl.js"></script><script src="../js/models.js"></script>
 <script>
-function paint(id, scale) {
-  const c = document.getElementById(id), x = c.getContext('2d');
-  const g = x.createRadialGradient(512, 470, 40, 512, 512, 720);
-  g.addColorStop(0, '#1b2231'); g.addColorStop(1, '#0a0c11');
-  x.fillStyle = g; x.fillRect(0, 0, 1024, 1024);
-  const tmp = document.createElement('canvas');
-  const s = Math.round(1024 * scale);
-  LF.drawLogo(tmp, s);
-  x.drawImage(tmp, (1024 - s) / 2, (1024 - s) / 2 - s * 0.025, s, s); // the logo's middle sits a little low
+/* The app icon: three cut slabs, one under the other, and something falling through them. tools/make_icons.py takes the pictures. */
+const { reg, offset } = LF.shapes, TAU = Math.PI * 2, Q = LF.Q, S = new LF.Stage(document.getElementById('gl'), { alpha: true, keep: true, quality: 3, shadowMax: 2048 });
+const COL = LF.LAYER_COLORS, PX = 2048;
+/* eight cut stones round a shaft (or a whole floor), a band of light, a rough underside */
+function slab(i, hole) {
+  const m = new LF.Model(), h = 1.3, b = 0.52, s = 0.2, r = LF.rng(40 + i), own = COL[i], next = COL[i + 1] || '#ff5fa8';
+  const out = [[h, -h + s], [h, h - b], [h - b, h], [-h + s, h], [-h, h - s], [-h, -h + b], [-h + b, -h], [h - s, -h]], inn = reg(8, hole || 0.5, -TAU / 16);
+  const z = -0.12;
+  for (let k = 0; k < 8; k++) {
+    const j = (k + 1) % 8, q = [out[k], out[j], inn[j], inn[k]];
+    m.paint(['#6a7080', '#747b8c', '#616777', '#6f7686'][(k * 3 + i) % 4], 0, 0.15, 0.45).prism(offset(q, -0.022), -0.3, z + 0.12 + (r() - 0.5) * 0.03, 0.055, 0.004);
+  }
+  if (!hole) m.paint('#5f6574', 0, 0.15, 0.45).prism(offset(inn, -0.02), -0.3, 0.05, 0.05);
+  m.paint('#2b2f39', 0, 0.1, 1).collar(offset(out, -0.03), offset(inn, 0.03), -0.56, -0.16, 0);
+  m.paint(own, 0.86, 0.2).collar(offset(out, 0.05), offset(out, -0.05), -0.36, -0.22, 0);
+  if (hole) {
+    m.paint(next, 0.8, 0.2).collar(offset(inn, 0.085), offset(inn, 0.005), -0.02, 0.07, 0.02);
+    for (let k = 0; k < 8; k++) { const j = (k + 1) % 8, a = inn[k], c = inn[j]; for (let d = 0; d < 3; d++) { m.paint(LF.Art.mix('#14161c', next, 0.2 + d * 0.16), 0.2 + d * 0.16, 0); m.quad([a[0], a[1], -d * 0.19], [c[0], c[1], -d * 0.19], [c[0], c[1], -(d + 1) * 0.19], [a[0], a[1], -(d + 1) * 0.19], [a[0] * 9, a[1] * 9, 0]); } }
+  }
+  m.fade = (x, y, v) => Math.max(0.3, 1 + (v + 0.5) * 0.9);
+  for (let k = 0; k < 8; k++) { const j = (k + 1) % 8, a = out[k], c = out[j], n = Math.max(1, Math.round(Math.hypot(c[0] - a[0], c[1] - a[1]) / 0.42)); for (let t = 0; t < n; t++) { const f = (t + 0.3 + r() * 0.4) / n, x = (a[0] + (c[0] - a[0]) * f) * 0.86, y = (a[1] + (c[1] - a[1]) * f) * 0.86; m.at(() => { m.move(x, y, -0.5).turn(r() * 6).size(1, 1, -1); m.paint(r() < 0.5 ? '#2a2e38' : '#343944', 0, 0.1, 1).gem(5, [[0.24, 0], [0.18, 0.12 + r() * 0.1], [0.004, 0.24 + r() * 0.34]], 0, true); }); } }
+  return m;
 }
-paint('a', 0.9); paint('m', 0.7);
+/* a cube with every edge and corner cut */
+function cube(r, b) {
+  const m = new LF.Model(), O = [0, 0, 0], R = r - b, P = (a, u, v, i, j) => { const p = [0, 0, 0]; p[a] = i; p[(a + 1) % 3] = u; p[(a + 2) % 3] = v; return p; }; m.paint('#ff3d5c', 0.12, 0.75);
+  for (let a = 0; a < 3; a++) for (const i of [-1, 1]) m.quad(P(a, -R, -R, i * r), P(a, R, -R, i * r), P(a, R, R, i * r), P(a, -R, R, i * r), O);
+  m.paint('#ff7088', 0.16, 0.8);
+  for (let a = 0; a < 3; a++) for (const u of [-1, 1]) for (const v of [-1, 1]) m.quad(P(a, u * r, v * R, -R), P(a, u * r, v * R, R), P(a, u * R, v * r, R), P(a, u * R, v * r, -R), O);
+  m.paint('#ffc2cc', 0.24, 0.8);
+  for (const x of [-1, 1]) for (const y of [-1, 1]) for (const z of [-1, 1]) m.tri([x * r, y * R, z * R], [x * R, y * r, z * R], [x * R, y * R, z * r], O);
+  return m;
+}
+const M = [slab(0, 0.62), slab(1, 0.62), slab(2, 0.62)], CUBE = cube(0.44, 0.085);
+const RED = LF.rgb('#ff3d5c');
+
+function stack(k, mid) {
+  const gap = 1.28, cam = LF.camera({ tx: 0, ty: 0, tz: -0.62, yaw: -TAU / 8 + 0.13, tilt: 0.98, s: PX * 0.2 * k, dist: 13, cx: PX / 2, cy: PX * (mid || 0.5), vw: PX, vh: PX });
+  S.resize(PX, PX); S.setBounds(-1.6, -1.6, 1.6, 1.6, -1, 1.6); S.begin(cam, { t: 0.4, back: false, vig: 0, bloom: 0.62, exp: 1.12 });
+  M.forEach((m, i) => {
+    const L = S.layer({ z: -i * gap }); L.put(m, 0, 0, 0, 1, Q.id);
+    { const c = LF.rgb(COL[i + 1] || '#ff5fa8'); L.light(0, 0, 0.3, 2.2, c, 1.3); }
+    if (i === 0) { L.put(CUBE, 0, 0, 0.98, 1.06, Q.mul(Q.yaw(0.35), Q.axis(0.6, 0.8, 0, 0.5))); L.light(0, 0, 0.9, 1.7, RED, 1.1); }
+  });
+  for (let i = 0; i < 2; i++) { const c = LF.rgb(COL[i + 1]), z = -i * gap; S.sprite(0, 0, z - gap / 2, [cam.right[0] * 0.6, cam.right[1] * 0.6, 0], [0, 0, -gap / 2], c[0] * 1.7, c[1] * 1.7, c[2] * 1.7, 0, 8, i, 0, 0); }
+  S.render(); return S.cv;
+}
+/* behind it: the inside of a dark cut stone */
+function back(x, tone) {
+  const r = LF.rng(tone.seed || 9), n = 5, g = [], w = 1024; for (let a = 0; a <= n; a++) for (let b = 0; b <= n; b++) g.push([(b / n) * w + (b && b < n ? (r() - 0.5) * 150 : 0), (a / n) * w + (a && a < n ? (r() - 0.5) * 150 : 0)]);
+  for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) { const p = g[a * (n + 1) + b], q = g[a * (n + 1) + b + 1], s = g[(a + 1) * (n + 1) + b], u = g[(a + 1) * (n + 1) + b + 1]; for (const t of r() < 0.5 ? [[p, q, u], [p, u, s]] : [[p, q, s], [q, u, s]]) { const cx = (t[0][0] + t[1][0] + t[2][0]) / 3 / w, cy = (t[0][1] + t[1][1] + t[2][1]) / 3 / w, d = Math.hypot(cx - 0.5, cy - 0.52), c = LF.Art.mix(tone.mid, tone.rim, Math.min(1, d * 1.5)); x.fillStyle = x.strokeStyle = LF.Art.shade(c, (r() - 0.5) * 0.3); x.lineWidth = 1.5; x.beginPath(); t.forEach((v, i) => (i ? x.lineTo(v[0], v[1]) : x.moveTo(v[0], v[1]))); x.closePath(); x.fill(); x.stroke(); } }
+}
+function paint(id, art, tone) { const x = document.getElementById(id).getContext('2d'); back(x, tone); x.imageSmoothingQuality = 'high'; x.drawImage(art, 0, 0, 1024, 1024); }
+const INDIGO = { mid: '#4a37a8', rim: '#12122e' };
+paint('a', stack(0.885, 0.427), INDIGO); paint('m', stack(0.7, 0.442), INDIGO); // m: Android may cut it to a circle
 document.title = 'ready';
 </script></body></html>

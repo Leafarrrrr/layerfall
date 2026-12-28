@@ -1,5 +1,5 @@
 """Stamp a release: python tools/release.py 1.0.1
-Writes the version into js/data.js, index.html (?v=) and sw.js, and checks the offline list is complete.
+Writes the version into js/data.js, index.html and manifest.webmanifest (?v=) and sw.js, and checks the offline list is complete.
 """
 import pathlib, re, sys
 
@@ -22,11 +22,13 @@ page = (ROOT / "index.html").read_bytes().decode("utf-8")
 stamped = re.findall(r'(?:src|href)="([^"?]+)\?v=[\d.]+"', page)
 swap("js/data.js", r"LF\.VERSION = '[\d.]+'", f"LF.VERSION = '{v}'", 1)
 swap("index.html", r"\?v=[\d.]+", f"?v={v}", len(stamped))
+swap("manifest.webmanifest", r"\?v=[\d.]+", f"?v={v}", 3)
 swap("sw.js", r"const V = '[\d.]+'", f"const V = '{v}'", 1)
 
 sw = (ROOT / "sw.js").read_bytes().decode("utf-8")
 listed = set(re.findall(r"'((?:css|js|fonts|icons)/[^']+)'", sw))
-need = set(stamped) | {str(p.relative_to(ROOT)).replace("\\", "/") for d in ("fonts", "icons") for p in (ROOT / d).glob("*") if p.suffix in (".woff2", ".png")}
+later = set(re.findall(r"'((?:css|js)/[^'?]+)\?v='", "".join(p.read_bytes().decode("utf-8") for p in (ROOT / "js").glob("*.js"))))  # fetched by a script, only when needed
+need = set(stamped) | later | {str(p.relative_to(ROOT)).replace("\\", "/") for d in ("fonts", "icons") for p in (ROOT / d).glob("*") if p.suffix in (".woff2", ".png")}
 if need - listed:
     sys.exit(f"sw.js is missing: {sorted(need - listed)}")
 gone = [f for f in listed if not (ROOT / f).exists()]

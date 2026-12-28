@@ -1,15 +1,16 @@
 /* Layerfall offline copy. tools/release.py stamps the version here and on every file in index.html,
    so one release is always played as a whole: never half old files, half new. */
-const V = '1.0.1';
+const V = '1.1.0';
 const CACHE = 'layerfall-' + V;
 const GAME = [
   './', 'index.html', 'manifest.webmanifest',
-  ...['css/game.css', 'js/data.js', 'js/art.js', 'js/engine.js', 'js/save.js', 'js/render.js',
-    'js/audio.js', 'js/ui.js', 'js/research.js', 'js/main.js'].map((f) => f + '?v=' + V),
+  ...['css/game.css', 'css/panels.css', 'js/data.js', 'js/art.js', 'js/pics.js', 'js/engine.js', 'js/save.js',
+    'js/gl.js', 'js/models.js', 'js/render.js', 'js/render2d.js', 'js/hero.js', 'js/audio.js', 'js/ui.js',
+    'js/roots.js', 'js/research.js', 'js/main.js'].map((f) => f + '?v=' + V),
 ];
 const EXTRAS = [
   'fonts/DINish-Regular.woff2', 'fonts/DINish-SemiBold.woff2', 'fonts/DINish-Bold.woff2',
-  'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png',
+  ...['icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png'].map((f) => f + '?v=' + V),
 ];
 
 self.addEventListener('install', (e) => {

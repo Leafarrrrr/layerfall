@@ -26,6 +26,7 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
 
 class Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
     daemon_threads = True
+    request_queue_size = 64  # the usual 5 drops files when the computer is busy
 
 
 URL = args.url
@@ -70,7 +71,7 @@ def tap_sel(pg, sel, wait=300):
 
 def tap_tile(pg, layer, x, y, wait=350):
     # the board slides when a sheet opens or closes: aim once it has stopped, like a person would
-    pg.wait_for_function("(() => { const f = LF.R.focus, v = LF.R.view; return Math.hypot(f.x - f.tx, f.y - f.ty) < 1 && v.t === v.target; })()")
+    pg.wait_for_function("LF.R.still()")
     p = pg.evaluate("([l, x, y]) => LF.R.tileScreen(l, x, y)", [layer, x, y])
     tap(pg, p[0], p[1], wait)
 
@@ -213,7 +214,7 @@ with sync_playwright() as p:
     check("crystals banked", pg.evaluate("LF.Save.data.res.jade") > 100)
     tap_sel(pg, ".box [data-a=research]", 900)
     shot(pg, "12-research")
-    pos = pg.evaluate("(() => { const RV = LF.ResearchView; return [630 * RV.k + RV.ox, (130 + 42) * RV.k + RV.oy]; })()")
+    pos = pg.evaluate("(() => { const RV = LF.ResearchView, p = LF.Roots.pos(LF.research('fallDmg')); return [p.x * RV.k + RV.ox, p.y * RV.k + RV.oy]; })()")
     tap(pg, pos[0], pos[1], 500)
     shot(pg, "13-research-node")
     fits(pg, "research node")
@@ -259,12 +260,15 @@ with sync_playwright() as p:
     tap_sel(pg, "[data-a=close]")
 
     # ---- landscape ----
-    pg.evaluate("""() => { const cv = document.getElementById('cv'); window.__blank = 0; const real = (window.__layout = LF.UI.layout);
-      LF.UI.layout = () => { real(); setTimeout(() => { const x = document.createElement('canvas').getContext('2d', { willReadFrequently: true }); x.drawImage(cv, -(cv.width >> 1), -(cv.height >> 1)); if (!x.getImageData(0, 0, 1, 1).data[3]) window.__blank++; }, 0); }; }""")
+    # resizing wipes the canvas, so it has to be drawn again before the browser gets to show it
+    pg.evaluate("""() => { const R = LF.R, cv = document.getElementById('cv'), size = R.resize, frame = R.frame; window.__blank = 0; window.__turned = 0; let wiped = false;
+      R.resize = function () { size.call(R); wiped = true; window.__turned++; setTimeout(() => { if (wiped) window.__blank++; }, 0); };
+      R.frame = function (dt) { frame.call(R, dt); if (!wiped) return; wiped = false; const x = document.createElement('canvas').getContext('2d', { willReadFrequently: true }); x.drawImage(cv, -(cv.width >> 1), -(cv.height >> 1)); if (!x.getImageData(0, 0, 1, 1).data[3]) window.__blank++; };
+      window.__undo = () => { delete R.resize; delete R.frame; }; }""")
     pg.set_viewport_size({"width": 844, "height": 390})
     pg.wait_for_timeout(700)
-    check("turning the phone never shows a blank frame", pg.evaluate("window.__blank") == 0, str(pg.evaluate("window.__blank")))
-    pg.evaluate("LF.UI.layout = window.__layout")
+    check("turning the phone never shows a blank frame", pg.evaluate("[window.__turned > 0, window.__blank]") == [True, 0], str(pg.evaluate("[window.__turned, window.__blank]")))
+    pg.evaluate("window.__undo()")
     shot(pg, "19-landscape")
     fits(pg, "landscape level")
     tap_sel(pg, "[data-a=pause]", 400)
@@ -350,6 +354,56 @@ with sync_playwright() as p:
         shot(pg, f"{tag}-4-research")
     notch(pg, 0, 0, 0, 0)
 
+    # ---- phones that can't draw in 3D, and a graphics chip that drops out ----
+    NO3D = "{ const g = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (k, ...a) { return /webgl/.test(k) ? null : g.call(this, k, ...a); }; }"
+    FILL = """() => { LF.UI.startLevel('2.1', false); const g = LF.App.game; g.coins = 9999; for (const [t, x, y] of [['pulse', 3, 2], ['mortar', 6, 4], ['frost', 6, 6]]) g.build(t, 0, x, y); g.coins = 900; g.callNext(); }"""
+    UNLOCK = "() => { for (const n of LF.RESEARCH) LF.Save.data.research[n.id] = 1; for (const m of LF.CAMPAIGN) LF.Save.data.levels[m.id] = { stars: 3, best: 20 }; for (const k of ['build', 'start', 'layers', 'miner']) LF.Save.data.hints[k] = 1; }"
+    c2 = browser.new_context(**phone)
+    q = c2.new_page()
+    watch(q)
+    q.add_init_script(NO3D)
+    q.goto(URL)
+    q.wait_for_timeout(1500)
+    check("no WebGL2: the plain board steps in", q.evaluate("!!(window.LF && LF.Renderer2D && LF.R instanceof LF.Renderer2D)"))
+    fits(q, "no WebGL2, menu")
+    q.evaluate(UNLOCK)
+    q.evaluate(FILL)
+    tap_tile(q, 0, 6, 4, 500)
+    check("no WebGL2: a tap opens the tower, with a still picture", q.evaluate("(() => { const s = document.querySelector('.hbox .still'); return !!document.querySelector('#bUp') && !!s && s.offsetWidth > 40; })()"))
+    tap_sel(q, "#bUp", 200)
+    check("no WebGL2: upgrades", q.evaluate("LF.App.game.towerAt(0, 6, 4).lv") == 2)
+    shot(q, "26-no-3d")
+    q.evaluate("LF.App.game = null; LF.ResearchView.open()")
+    q.wait_for_timeout(300)
+    q.evaluate("LF.ResearchView.onClick('rtip', { dataset: { id: 'drill' } })")
+    fits(q, "no WebGL2, research")
+    c2.close()
+    c2 = browser.new_context(**phone)
+    q = c2.new_page()
+    watch(q)
+    q.goto(URL)
+    q.wait_for_timeout(1500)
+    q.evaluate(UNLOCK)
+    q.evaluate(FILL)
+    lose = q.evaluate("() => { if (!LF.R.S) return false; window.__x = LF.R.S.gl.getExtension('WEBGL_lose_context'); if (!window.__x) return false; window.__x.loseContext(); return true; }")
+    if lose:
+        q.wait_for_timeout(600)
+        t0 = q.evaluate("LF.App.game.time")
+        q.wait_for_timeout(500)
+        check("chip gone: the level carries on", q.evaluate("LF.R.S.lost && LF.App.game.time") > t0)
+        q.evaluate("window.__x.restoreContext()")
+        q.wait_for_timeout(900)
+        check("chip back: 3D again", q.evaluate("LF.R instanceof LF.Renderer && !LF.R.S.lost"))
+        q.evaluate("LF.App.game.lives = 77; window.__x.loseContext()")
+        q.wait_for_timeout(5600)
+        check("chip gone for good: the plain board takes over, same level", q.evaluate("LF.R instanceof LF.Renderer2D && LF.R.game === LF.App.game && LF.App.game.lives > 20"))
+        tap_tile(q, 0, 6, 6, 500)
+        check("and taps still work", q.evaluate("LF.App.sel && LF.App.sel.tower && LF.App.sel.tower.type") == "frost")
+        shot(q, "27-chip-gone")
+    else:
+        print("  (this browser can't fake losing the graphics chip)")
+    c2.close()
+
     # ---- offline: the server really goes away ----
     if not args.url:
         pg.set_viewport_size({"width": 390, "height": 844})
@@ -366,6 +420,13 @@ with sync_playwright() as p:
         tap_sel(pg, "[data-a=play][data-id='1.2']", 700)
         check("plays with no server", pg.evaluate("LF.App.game && LF.App.game.map.id") == "1.2")
         shot(pg, "25-offline")
+        q = ctx.new_page()  # the plain board is a separate file: it has to be in the offline copy too
+        watch(q)
+        q.add_init_script(NO3D)
+        q.goto(URL)
+        q.wait_for_timeout(1500)
+        check("plain board with no server", q.evaluate("!!(window.LF && LF.Renderer2D && LF.R instanceof LF.Renderer2D && LF.App.demo)"))
+        q.close()
     elif args.browser == "edge":  # Playwright's WebKit can't fake being offline
         pg.set_viewport_size({"width": 390, "height": 844})
         pg.goto(URL)

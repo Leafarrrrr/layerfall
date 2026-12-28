@@ -1,0 +1,65 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Layerfall photo booth</title><style>body{margin:0;background:#14161b;color:#ccc;font:14px sans-serif}canvas{display:block}</style></head>
+<body><canvas id="gl" style="display:none"></canvas>
+<script src="../js/data.js"></script><script src="../js/art.js"></script><script src="../js/engine.js"></script><script src="../js/gl.js"></script><script src="../js/models.js"></script>
+<script>
+/* Draws any model from any side. tools/make_art.py uses it for the pictures in the panels. */
+const T0 = performance.now(), S = new LF.Stage(document.getElementById('gl'), { alpha: true, keep: true, quality: 3, shadowMax: 1024 });
+const WHITE = [1, 1, 1];
+/* o: size, tilt, yaw, zoom (pixels per tile / size), lift (what height to look at), back, layers(fn) */
+function snap(o, fn) {
+  const px = o.size; S.resize(px, px); S.setBounds(-1.2, -1.2, 1.2, 1.2, -0.7, 1.3);
+  const cam = LF.camera({ tx: o.x || 0, ty: o.y || 0, tz: o.lift === undefined ? 0.22 : o.lift, yaw: o.yaw || 0, tilt: o.tilt === undefined ? 0.85 : o.tilt, s: px * (o.zoom || 0.72), dist: o.dist || 9, cx: px / 2, cy: px / 2, vw: px, vh: px });
+  S.begin(cam, Object.assign({ t: o.t || 0.4, back: false, vig: 0, bloom: o.bloom === undefined ? 0.5 : o.bloom, exp: o.exp || 1 }, o.look));
+  const L = S.layer({ z: 0, shadow: o.shadow !== false }); fn(L, S, cam); S.render();
+  return S.cv;
+}
+function tower(L, type, lv, aim, t) { LF.putTower(L, type, lv, 0, 0, 0, 1, aim || 0, t || 0.4, LF.rgb(LF.RES.jade.color)); }
+/* a contact sheet: items = [[label, options, draw], ...] */
+function sheet(items, cols, cell, bg) {
+  const c = document.createElement('canvas'), rows = Math.ceil(items.length / cols); c.width = cols * cell; c.height = rows * (cell + 18); const x = c.getContext('2d');
+  x.fillStyle = bg || '#1c1f26'; x.fillRect(0, 0, c.width, c.height); x.font = '13px sans-serif';
+  items.forEach(([name, o, fn], i) => { const px = i % cols * cell, py = Math.floor(i / cols) * (cell + 18); x.drawImage(snap(Object.assign({ size: cell * 2 }, o), fn), px, py + 16, cell, cell); x.fillStyle = '#aab'; x.fillText(name, px + 5, py + 13); });
+  document.body.appendChild(c); c.id = 'out'; return c;
+}
+
+/* a whole level, fanned out, for the level list */
+const STAINS = [['#6f9a2a', '#b5622a', '#c98f2c'], ['#1f9a8f', '#2c6fc0', '#4fa03a'], ['#7a3fc0', '#b83f8a', '#3f58c0']].map((s) => s.map(LF.rgb));
+function level(id) {
+  const map = LF.mapById(id), seed = LF.MAPS.indexOf(map) + 1, Ls = map.layers.map((l, i) => LF.buildLayer(l, i, map)), n = Ls.length, W = 900, H = 720, gap = 4.6;
+  let x0 = 99, y0 = 99, x1 = 0, y1 = 0; for (const L of Ls) for (const c of L.cells.values()) { x0 = Math.min(x0, c.x); y0 = Math.min(y0, c.y); x1 = Math.max(x1, c.x + 1); y1 = Math.max(y1, c.y + 1); }
+  const o = { tx: (x0 + x1) / 2, ty: (y0 + y1) / 2, tz: -(n - 1) * gap / 2, yaw: -0.6, tilt: 0.98, dist: 46, vw: W, vh: H };
+  const c0 = LF.camera(Object.assign({ s: 1, cx: 0, cy: 0 }, o)), r = [1e9, -1e9, 1e9, -1e9];
+  Ls.forEach((L, i) => { for (const c of L.cells.values()) for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) for (const z of [0.5, -0.9]) { const p = c0.proj(c.x + dx, c.y + dy, z - i * gap); r[0] = Math.min(r[0], p[0]); r[1] = Math.max(r[1], p[0]); r[2] = Math.min(r[2], p[1]); r[3] = Math.max(r[3], p[1]); } });
+  const s = Math.min(W * 0.94 / (r[1] - r[0]), H * 0.92 / (r[3] - r[2])), cam = LF.camera(Object.assign({ s, cx: W / 2 - (r[0] + r[1]) / 2 * s, cy: H / 2 - (r[2] + r[3]) / 2 * s }, o));
+  S.resize(W, H); S.setBounds(x0 - 0.5, y0 - 0.5, x1 + 0.5, y1 + 0.5, -0.8, 1.5); S.begin(cam, { t: 3.2, back: false, vig: 0, bloom: 0.6, exp: 1.12 });
+  Ls.forEach((G, i) => {
+    const L = S.layer({ z: -i * gap, stains: STAINS[(i + (seed % 2)) % 3], seed: i * 3.1 + 1 + seed }); L.board = LF.boardModel(G, seed);
+    for (const c of G.cells.values()) { const x = c.x + 0.5, y = c.y + 0.5; if (c.kind === 'dep') { const col = LF.rgb(LF.RES[c.res].color); L.put(LF.crystalModel((c.x * 3 + c.y) % 4), x, y, 0.02, 1.2, LF.Q.yaw(c.x), col); L.light(x, y, 0.5, 1.6, col, 1.3); S.glow(x, y, -i * gap + 0.3, 0.8, col, 0.3); } if (c.kind === 'spawn') { L.put(LF.gateModel(), x, y, 0.045, 1, LF.Q.id); L.light(x, y, 0.4, 2, LF.rgb('#ff2a44'), 2); S.glow(x, y, -i * gap + 0.1, 0.9, LF.rgb('#ff2a44'), 0.5); } if (c.kind === 'via') { const col = LF.rgb(LF.LAYER_COLORS[i + 1]); L.light(x, y, 0.1, 1.8, col, 1.6); S.sprite(x, y, -i * gap - gap / 2, [cam.right[0] * 0.42, cam.right[1] * 0.42, 0], [0, 0, -gap / 2], col[0] * 1.3, col[1] * 1.3, col[2] * 1.3, 0, 8, c.x, 0, 0); } }
+    if (G.core) { const x = G.core.x + 0.5, y = G.core.y + 0.5; L.put(LF.coreModel(), x, y, 0.6, 1.25, LF.Q.id); L.put(LF.coreRing(), x, y, 0.6, 1.25, LF.Q.yaw(0.3)); L.light(x, y, 0.7, 2.6, LF.rgb('#57e6f5'), 2.6); S.glow(x, y, -i * gap + 0.6, 1.3, LF.rgb('#8f7bff'), 0.7); }
+  });
+  S.render(); return S.cv.toDataURL('image/png');
+}
+/* a square of the boards' stone that tiles without a seam, as light and dark over whatever colour is under it */
+function stone() {
+  const n = 192, c = document.createElement('canvas'); c.width = c.height = n; const x = c.getContext('2d'), d = x.createImageData(n, n), r = LF.rng(77), cloud = (g) => { const v = Array.from({ length: g * g }, r); return (px, py) => { const fx = px / n * g, fy = py / n * g, i = fx | 0, j = fy | 0; let u = fx - i, w = fy - j; u = u * u * (3 - 2 * u); w = w * w * (3 - 2 * w); const q = (a, b) => v[((b + g) % g) * g + ((a + g) % g)]; return (q(i, j) * (1 - u) + q(i + 1, j) * u) * (1 - w) + (q(i, j + 1) * (1 - u) + q(i + 1, j + 1) * u) * w; }; };
+  const L = [[cloud(6), 0.5], [cloud(16), 0.3], [cloud(48), 0.24], [cloud(96), 0.2]];
+  for (let y = 0; y < n; y++) for (let i = 0; i < n; i++) { let v = 0; for (const [f, k] of L) v += (f(i, y) - 0.5) * k; const q = (y * n + i) * 4, a = Math.min(1, Math.abs(v) * 0.62); d.data[q] = d.data[q + 1] = d.data[q + 2] = v > 0 ? 255 : 0; d.data[q + 3] = a * (v > 0 ? 120 : 235); }
+  x.putImageData(d, 0, 0); return c.toDataURL('image/png');
+}
+const shotOf = (o, fn) => () => snap(Object.assign({ size: 640 }, o), fn).toDataURL('image/png');
+const PICS = {};
+for (const t of LF.TOWER_ORDER) PICS['t_' + t] = { w: 192, h: 176, draw: shotOf({ tilt: 0.92, zoom: 0.62, lift: 0.26, bloom: 0.45, exp: 1.06 }, (L) => tower(L, t, 1, -0.62, 0.4)) };
+const POSE = { regular: [-0.5, 0.24, 1.5], fast: [-0.5, 0.06, 1.5], tank: [-0.35, 0, 1.2], flyer: [-0.7, 0.2, 1.15], armored: [-0.3, 0, 1.25], healer: [-0.35, 0, 1.35], diver: [-0.5, 0.2, 1.3], boss: [-0.2, 0, 0.8] };
+for (const e in LF.ENEMIES) PICS['e_' + e] = { w: 112, h: 112, draw: shotOf({ tilt: 0.8, zoom: 0.6, lift: 0.2, bloom: 0.4, exp: 1.06, t: 0.32, shadow: true }, (L) => L.put(LF.enemyModel(e), 0, 0, POSE[e][1], POSE[e][2], LF.Q.yaw(POSE[e][0]))) };
+for (const r in LF.RES) PICS['r_' + r] = { w: 96, h: 96, draw: shotOf({ tilt: 1.32, zoom: 1.0, lift: -0.06, bloom: 0.4, exp: 1.08 }, (L) => L.put(LF.gemModel(), 0, 0, 0, 1, LF.Q.yaw(0.25), LF.rgb(LF.RES[r].color))) };
+const FACE = LF.Q.mul(LF.Q.axis(0, 0, 1, -0.16), LF.Q.axis(1, 0, 0, 0.12));
+PICS.coin = { w: 96, h: 96, draw: shotOf({ tilt: 0.36, zoom: 0.8, lift: 0, bloom: 0.35, exp: 1.04 }, (L) => L.put(LF.coinModel(), 0, 0, 0, 1, LF.Q.yaw(0.12))) };
+PICS.heart = { w: 96, h: 96, draw: shotOf({ tilt: 0.3, zoom: 0.8, lift: 0, bloom: 0.35 }, (L) => L.put(LF.heartModel(), 0, 0, 0, 1, FACE)) };
+PICS.star = { w: 144, h: 144, draw: shotOf({ tilt: 0.24, zoom: 0.8, lift: 0, bloom: 0.45, exp: 1.05 }, (L) => L.put(LF.starModel(), 0, 0, 0, 1, LF.Q.yaw(-0.06))) };
+PICS.core = { w: 264, h: 264, draw: shotOf({ tilt: 1.02, zoom: 1.02, lift: 0, bloom: 0.45, exp: 0.86, shadow: false }, (L, S) => { L.put(LF.coreModel(), 0, 0, 0, 1, LF.Q.yaw(0.3)); L.put(LF.coreRing(), 0, 0, 0, 1, LF.Q.yaw(0.2)); }) };
+for (const r in LF.RES) PICS['c_' + r] = { w: 128, h: 128, draw: shotOf({ tilt: 1.2, zoom: 0.8, lift: 0.16, bloom: 0.5, exp: 1.05 }, (L) => L.put(LF.crystalModel(['jade', 'cobalt', 'amethyst'].indexOf(r)), 0, 0, 0, 1.1, LF.Q.yaw(0.4), LF.rgb(LF.RES[r].color))) };
+for (const n of ['freeze', 'seal', 'collapse']) PICS['p_' + n] = { w: 176, h: 160, draw: shotOf({ tilt: 0.92, zoom: 0.62, lift: 0.3, bloom: 0.45, exp: 1.06 }, (L) => { const m = LF.propModel(n); L.put(m.base, 0, 0, 0, 1, LF.Q.yaw(-0.5)); if (m.spin) L.put(m.spin, 0, 0, 0, 1, LF.Q.yaw(-0.9)); }) };
+for (const m of LF.MAPS) PICS['m_' + m.id] = { w: 340, h: 272, q: 78, draw: () => level(m.id) };
+PICS.stone = { w: 192, h: 192, q: 50, trim: false, draw: stone };
+</script></body></html>

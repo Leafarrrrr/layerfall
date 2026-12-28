@@ -2,7 +2,7 @@
 window.LF = window.LF || {};
 (function (LF) {
   'use strict';
-  LF.VERSION = '1.0.1';
+  LF.VERSION = '1.1.0';
   LF.LAYER_COLORS = ['#f2dfb4', '#3ed3e2', '#b67dff', '#ff7aa8'];
   LF.LAYER_TINTS = ['#ffa733', '#2fd3e6', '#a86bff', '#ff6a9e']; // the stone itself: warm at the top, colder as you go down
   LF.layerNames = (n) => (n === 1 ? ['Top'] : n === 2 ? ['Top', 'Bottom'] : ['Top', 'Middle', 'Bottom']);
@@ -16,15 +16,15 @@ window.LF = window.LF || {};
 
   /* ---------- towers ---------- */
   LF.TOWERS = {
-    pulse: { name: 'Pulse', glyph: 'basic', color: '#8f9bb3', cost: 40, range: 2.6, rate: 2.2, dmg: 9, air: true, ground: true, rotate: true, desc: 'Quick single shots. Hits air and ground.' },
-    sniper: { name: 'Sniper', glyph: 'sniper', color: '#3f86ff', cost: 90, range: 5.0, rate: 0.55, dmg: 62, air: true, ground: true, rotate: true, pierceArmor: true, desc: 'Long range, heavy hits. Ignores armour.' },
-    mortar: { name: 'Mortar', glyph: 'cannon', color: '#ff8a3d', cost: 110, range: 3.4, rate: 0.7, dmg: 38, splash: 1.2, air: false, ground: true, rotate: true, explosive: true, desc: 'Explosive shells hit groups. Ground only.' },
-    frost: { name: 'Frost', glyph: 'freezing', color: '#3fc8f2', cost: 80, range: 2.2, slow: 0.35, air: true, ground: true, support: true, desc: 'Slows everything in range.' },
-    arc: { name: 'Arc', glyph: 'tesla', color: '#22c7b8', cost: 140, range: 2.5, rate: 1.0, dmg: 26, chain: 3, air: true, ground: true, desc: 'Lightning that jumps between enemies.' },
-    flak: { name: 'Flak', glyph: 'antiair', color: '#9b6bff', cost: 80, range: 3.6, rate: 2.0, dmg: 36, air: true, ground: false, rotate: true, desc: 'Shreds flyers. Air only.' },
-    drill: { name: 'Drill', glyph: 'drill', color: '#ffab2e', cost: 140, range: 2.0, rate: 0.9, dmg: 54, pierce: 3, below: true, air: true, ground: true, desc: 'Fires down through the floor at the layer below.' },
-    anchor: { name: 'Anchor', glyph: 'anchor', color: '#2fa3c4', cost: 120, range: 1.9, hold: 2.0, slow: 0.2, support: true, desc: 'Holds enemies at a shaft for a while before they drop.' },
-    miner: { name: 'Miner', glyph: 'miner', color: '#6b7385', cost: 70, mine: 1 / 3, support: true, desc: 'Mines crystals for research. Build it on crystals.' },
+    pulse: { name: 'Pulse', glyph: 'basic', color: '#a4e02a', cost: 40, range: 2.6, rate: 2.2, dmg: 9, air: true, ground: true, rotate: true, desc: 'Quick single shots. Hits air and ground.' },
+    sniper: { name: 'Sniper', glyph: 'sniper', color: '#2f7dff', cost: 90, range: 5.0, rate: 0.55, dmg: 62, air: true, ground: true, rotate: true, pierceArmor: true, desc: 'Long range, heavy hits. Ignores armour.' },
+    mortar: { name: 'Mortar', glyph: 'cannon', color: '#ff6a1f', cost: 110, range: 3.4, rate: 0.7, dmg: 38, splash: 1.2, air: false, ground: true, rotate: true, explosive: true, desc: 'Explosive shells hit groups. Ground only.' },
+    frost: { name: 'Frost', glyph: 'freezing', color: '#58d4ff', cost: 80, range: 2.2, slow: 0.35, air: true, ground: true, support: true, desc: 'Slows everything in range.' },
+    arc: { name: 'Arc', glyph: 'tesla', color: '#8f5bff', cost: 140, range: 2.5, rate: 1.0, dmg: 26, chain: 3, air: true, ground: true, desc: 'Lightning that jumps between enemies.' },
+    flak: { name: 'Flak', glyph: 'antiair', color: '#ff3d8b', cost: 80, range: 3.6, rate: 2.0, dmg: 36, air: true, ground: false, rotate: true, desc: 'Shreds flyers. Air only.' },
+    drill: { name: 'Drill', glyph: 'drill', color: '#ffae1a', cost: 140, range: 2.0, rate: 0.9, dmg: 54, pierce: 3, below: true, air: true, ground: true, desc: 'Fires down through the floor at the layer below.' },
+    anchor: { name: 'Anchor', glyph: 'anchor', color: '#12b8a0', cost: 120, range: 1.9, hold: 2.0, slow: 0.2, support: true, desc: 'Holds enemies at a shaft for a while before they drop.' },
+    miner: { name: 'Miner', glyph: 'miner', color: '#ffc52e', cost: 70, mine: 1 / 3, support: true, desc: 'Mines crystals for research. Build it on crystals.' },
   };
   LF.TOWER_ORDER = ['pulse', 'sniper', 'mortar', 'frost', 'arc', 'flak', 'drill', 'anchor', 'miner'];
   LF.MAX_LEVEL = 10;
@@ -33,14 +33,14 @@ window.LF = window.LF || {};
 
   /* ---------- enemies ---------- */
   LF.ENEMIES = {
-    regular: { name: 'Regular', shape: 'square', color: '#ff6b81', hp: 30, speed: 1.0, bounty: 3, r: 0.27, leak: 1, gap: 0.6, weight: 1 },
-    fast: { name: 'Fast', shape: 'tri', color: '#ffd23f', hp: 18, speed: 1.75, bounty: 3, r: 0.25, leak: 1, gap: 0.42, weight: 1 },
-    tank: { name: 'Tank', shape: 'hex', color: '#ff4848', hp: 110, speed: 0.62, bounty: 8, r: 0.34, leak: 2, gap: 1.0, weight: 2.6 },
-    flyer: { name: 'Flyer', shape: 'wings', color: '#4f7dff', hp: 26, speed: 1.3, bounty: 4, r: 0.3, leak: 1, gap: 0.6, weight: 1, air: true },
-    armored: { name: 'Armored', shape: 'pent', color: '#a7afbd', hp: 60, speed: 0.8, bounty: 6, r: 0.32, leak: 1, gap: 0.8, weight: 1.7, armor: 0.5 },
-    healer: { name: 'Healer', shape: 'cross', color: '#4fd66a', hp: 45, speed: 0.9, bounty: 6, r: 0.29, leak: 1, gap: 0.9, weight: 2, heal: true },
-    diver: { name: 'Diver', shape: 'drop', color: '#ff3fb4', hp: 40, speed: 1.1, bounty: 5, r: 0.3, leak: 1, gap: 0.65, weight: 1.3, diver: true },
-    boss: { name: 'Boss', shape: 'boss', color: '#ff2d55', hp: 900, speed: 0.42, bounty: 60, r: 0.5, leak: 5, gap: 0, weight: 0, boss: true },
+    regular: { name: 'Regular', shape: 'square', color: '#ff4263', hp: 30, speed: 1.0, bounty: 3, r: 0.27, leak: 1, gap: 0.6, weight: 1 },
+    fast: { name: 'Fast', shape: 'tri', color: '#ffc61a', hp: 18, speed: 1.75, bounty: 3, r: 0.25, leak: 1, gap: 0.42, weight: 1 },
+    tank: { name: 'Tank', shape: 'hex', color: '#e8262f', hp: 110, speed: 0.62, bounty: 8, r: 0.34, leak: 2, gap: 1.0, weight: 2.6 },
+    flyer: { name: 'Flyer', shape: 'wings', color: '#3f6dff', hp: 26, speed: 1.3, bounty: 4, r: 0.3, leak: 1, gap: 0.6, weight: 1, air: true },
+    armored: { name: 'Armored', shape: 'pent', color: '#9fabc2', hp: 60, speed: 0.8, bounty: 6, r: 0.32, leak: 1, gap: 0.8, weight: 1.7, armor: 0.5 },
+    healer: { name: 'Healer', shape: 'cross', color: '#2fd45c', hp: 45, speed: 0.9, bounty: 6, r: 0.29, leak: 1, gap: 0.9, weight: 2, heal: true },
+    diver: { name: 'Diver', shape: 'drop', color: '#ff2fae', hp: 40, speed: 1.1, bounty: 5, r: 0.3, leak: 1, gap: 0.65, weight: 1.3, diver: true },
+    boss: { name: 'Boss', shape: 'boss', color: '#ff1f48', hp: 900, speed: 0.42, bounty: 60, r: 0.5, leak: 5, gap: 0, weight: 0, boss: true },
   };
   LF.ENEMY_TIPS = {
     regular: 'Plain and steady.',
@@ -192,13 +192,13 @@ window.LF = window.LF || {};
 
   /* ---------- research: the roots ---------- */
   LF.ROOTS = [
-    { id: 'econ', name: 'Economy', color: '#ffc94a', x: 120 },
-    { id: 'gun', name: 'Gunners', color: '#3f86ff', x: 290 },
-    { id: 'blast', name: 'Blasters', color: '#ff8a3d', x: 460 },
-    { id: 'depth', name: 'Depth', color: '#3ed3e2', x: 630 },
-    { id: 'elem', name: 'Elements', color: '#5bd35b', x: 800 },
-    { id: 'air', name: 'Air', color: '#9b6bff', x: 970 },
-    { id: 'abil', name: 'Abilities', color: '#ff4f86', x: 1140 },
+    { id: 'econ', name: 'Economy', color: '#ffc94a', x: 150 },
+    { id: 'gun', name: 'Gunners', color: '#3f86ff', x: 340 },
+    { id: 'blast', name: 'Blasters', color: '#ff8a3d', x: 530 },
+    { id: 'depth', name: 'Depth', color: '#3ed3e2', x: 720 },
+    { id: 'elem', name: 'Elements', color: '#5bd35b', x: 910 },
+    { id: 'air', name: 'Air', color: '#9b6bff', x: 1100 },
+    { id: 'abil', name: 'Abilities', color: '#ff4f86', x: 1290 },
   ];
   LF.BANDS = [
     { name: 'Ingress', res: 'jade', color: '#f2dfb4', opens: null, label: 'Open from the start' },
