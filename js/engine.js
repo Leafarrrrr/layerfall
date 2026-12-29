@@ -116,6 +116,7 @@
       this.events = []; this.rng = LF.rng(1234567);
       this.nextId = 1; this.towerMap = new Map();
       this.over = false; this.won = false;
+      this.auto = false; this.calm = 0; // auto early wave, and how long nothing has been left to fight
     }
     ev(o) { this.events.push(o); }
 
@@ -577,6 +578,11 @@
       for (let i = 0; i < this.enemies.length; i++) { const e = this.enemies[i]; if (!e.dead) this.enemies[j++] = e; }
       this.enemies.length = j;
       if (!this.endless && this.wave >= this.totalWaves && !this.spawnQ.length && !this.enemies.length && !this.over) this.finish(true);
+      // Auto early wave: everything is dead, so call the next one. Half a second first, so you hear this one end.
+      if (this.auto && !this.over && this.wave < this.totalWaves && !this.spawnQ.length && !this.enemies.length) {
+        this.calm += dt;
+        if (this.calm >= 0.5) { this.ev({ e: 'auto', bonus: this.earlyBonus() }); this.callNext(); }
+      } else this.calm = 0;
     }
     finish(won) {
       if (this.over) return;

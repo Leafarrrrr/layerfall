@@ -198,6 +198,7 @@
     let g = null;
     if (resume && run) { try { g = LF.Game.restore(map, meta, run); } catch (e) { g = null; } }
     if (!g) { LF.dropRun(id); g = new LF.Game(map, meta); }
+    g.auto = Save.data.settings.auto;
     S.game = g; S.paused = false; S.speed = Save.data.settings.speed || 1; S.sel = null; S.aim = null; S.focusCard = null; S.undo = null; S.demo = null;
     setScreen('game', hudHtml(g));
     R.setGame(g);
@@ -296,7 +297,7 @@
         : `<span class="fill"><i></i></span><span class="lbl"><span class="prev">${prev}</span><b>Next wave</b><small id="bEarly"></small></span>`;
       b.setAttribute('aria-label', mode === 'done' ? 'Last wave' : `${mode === 'start' ? 'Start' : 'Next'} wave: ${(groups || []).map((q) => `${q.n} ${LF.ENEMIES[q.type].name}`).join(', ')}`);
     }
-    if (mode === 'next') { setText($('#bEarly'), `+${g.earlyBonus()} if early`); b.style.setProperty('--p', (1 - g.waveT / g.interval).toFixed(3)); }
+    if (mode === 'next') { setText($('#bEarly'), g.auto ? `Auto +${g.earlyBonus()}` : `+${g.earlyBonus()} if early`); b.style.setProperty('--p', (1 - g.waveT / g.interval).toFixed(3)); }
   }
 
   /* ---------- taps on the map ---------- */
@@ -554,6 +555,8 @@
         }
       } else if (v.e === 'fall' && v.why === 'via' && g.nL > 1) {
         if (R.view.hand === v.layer && R.view.target < 0.5) hint('fell', `An enemy fell to layer ${v.to + 1}. Tap <b>${v.to + 1}</b> to go there, or <b>Fan</b> to see every layer.`, 14000);
+      } else if (v.e === 'auto') {
+        if (v.bonus > 0 && !$('#toast:not(.off) [data-a=toastact]')) toast(`Called early: +${v.bonus} coins`, null, 1400); // never over an Undo
       } else if (v.e === 'upgrade') {
         levelUp(v.t);
       } else if (v.e === 'end') {
@@ -585,6 +588,7 @@
     setPaused(true);
     if (S.aim) endAim();
     modal(`<h2>Paused</h2><p>${g.endless ? 'Endless' : g.map.id + ' ' + esc(g.map.name)}, wave ${g.wave}</p>
+      <div class="toggle"><span>Auto early wave<small>Starts when this wave is dead</small></span><button data-a="tog" data-k="auto" class="${g.auto ? 'on' : ''}" aria-label="Auto early wave" aria-pressed="${g.auto}"></button></div>
       <div class="col"><button class="btn gold" data-a="resumeplay">${svg('play', 'currentColor', 20)}Resume</button><button class="btn" data-a="closemodal">Build while paused</button><button class="btn" data-a="restart">${svg('restart', 'currentColor', 20)}Restart level</button><button class="btn" data-a="howto">${svg('help', 'currentColor', 20)}How to play</button><button class="btn" data-a="settings">${svg('gear', 'currentColor', 20)}Settings</button><button class="btn" data-a="quit">${svg('back', 'currentColor', 20)}Leave level</button></div>
       <p class="note">Leaving is safe. You keep your crystals and can carry on from this exact moment.</p>`);
   }
@@ -678,6 +682,7 @@
         b.classList.toggle('on', st[k]); b.setAttribute('aria-pressed', st[k]);
         if (k === 'sound') LF.Audio.on = st.sound;
         if (k === 'shake') R.shakeOn = st.shake;
+        if (k === 'auto' && g) g.auto = st.auto;
         LF.Audio.play('ui');
         break;
       }

@@ -120,6 +120,52 @@ with sync_playwright() as p:
     click("#modal [data-a=closemodal]", 200)
     check("and can be cancelled", ev("[LF.App.game.wave, LF.App.modal]") == [4, False])
 
+    # ---- auto early wave: the next wave starts by itself once everything is dead ----
+    LULL = """(auto) => { const g = LF.App.game, w = g.wave; g.auto = auto; while (g.spawnQ.length) g.step(1 / 60); for (const e of g.enemies) g.kill(e, null); g.step(1 / 60);
+      const left = g.waveT, coins = g.coins; let n = 0; g.events.length = 0; while (g.wave === w && n < 60 * 60) { g.step(1 / 60); n++; }
+      const a = g.events.find((v) => v.e === 'auto'); return { after: n / 60, left, got: g.coins - coins, said: a ? a.bonus : null, due: Math.max(0, left - n / 60) * (1 + w * 0.12) }; }"""
+    ev("LF.Save.reset(); LF.UI.startLevel('1.1', false); LF.App.game.auto = true; for (let i = 0; i < 600; i++) LF.App.game.step(1 / 60)")
+    check("auto early wave never starts the first wave", ev("LF.App.game.wave") == 0)
+    ev("LF.App.game.callNext()")
+    r = ev(LULL, False)
+    check("switched off, the next wave waits for its time", abs(r["after"] - r["left"]) < 0.1 and r["got"] == 0 and r["said"] is None and r["left"] > 5, json.dumps(r))
+    r = ev(LULL, True)
+    check("switched on, it starts half a second after the last one dies", 0.4 < r["after"] < 0.6 and r["left"] > 5, json.dumps(r))
+    check("and pays the same coins as pressing Next wave", r["got"] == r["said"] and r["got"] > 0 and abs(r["got"] - r["due"]) < 1, json.dumps(r))
+    PLAY = """(auto) => { LF.UI.startLevel('1.3', false); const g = LF.App.game; g.auto = auto; g.callNext(); let n = 0, dead = 0, all = 0; for (let w = 1; w <= g.totalWaves; w++) for (const q of LF.makeWave(g.map, w)) all += q.n;
+      while (!g.over && n < 60 * 60 * 30) { g.step(1 / 60); n++; if (!g.over) for (const e of g.enemies) if (!e.dead) g.kill(e, null); for (const v of g.events.splice(0)) if (v.e === 'kill') dead++; }
+      return { won: g.won, wave: g.wave, of: g.totalWaves, cleared: g.clearedWave, missed: all - dead, time: Math.round(g.time) }; }"""
+    slow, quick = ev(PLAY, False), ev(PLAY, True)
+    check("a whole level on auto: every enemy still comes, then you win", quick["won"] and quick["wave"] == quick["of"] == quick["cleared"] and quick["missed"] == 0, json.dumps(quick))
+    check("and it's over sooner", quick["time"] < slow["time"], f"{slow['time']} s -> {quick['time']} s")
+
+    ev("LF.Save.reset(); LF.UI.startLevel('1.1', false); LF.App.game.callNext()")
+    pg.wait_for_timeout(150)
+    check("it's off to start with", ev("[LF.Save.data.settings.auto, LF.App.game.auto]") == [False, False] and pg.locator("#bEarly").inner_text().endswith("if early"))
+    click("[data-a=pause]")
+    click("[data-a=pausemenu]", 250)
+    check("its switch is on the pause screen", pg.locator("#modal [data-k=auto]").get_attribute("aria-pressed") == "false")
+    click("#modal [data-k=auto]")
+    check("one press turns it on, for this level too", ev("[LF.Save.data.settings.auto, LF.App.game.auto]") == [True, True] and pg.locator("#modal [data-k=auto]").get_attribute("aria-pressed") == "true")
+    click("#modal [data-a=resumeplay]", 200)
+    check("the wave button says it's on", pg.locator("#bEarly").inner_text().startswith("Auto +"), pg.locator("#bEarly").inner_text())
+    ev("(() => { const g = LF.App.game; while (g.spawnQ.length) g.step(1 / 60); for (const e of g.enemies) g.kill(e, null); g.events.length = 0; })()")
+    pg.wait_for_function("LF.App.game.wave === 2", timeout=5000)
+    check("the next wave comes by itself and says what it paid", "Called early: +" in pg.locator("#toast").inner_text(), pg.locator("#toast").inner_text())
+    ev("(() => { const g = LF.App.game; g.coins = 500; LF.UI.toast('Built Pulse', 'Undo', 4500, () => {}); while (g.spawnQ.length) g.step(1 / 60); for (const e of g.enemies) g.kill(e, null); g.events.length = 0; })()")
+    pg.wait_for_function("LF.App.game.wave === 3", timeout=5000)
+    check("it never covers an Undo", pg.locator("#toast [data-a=toastact]").is_visible())
+    ev("LF.leaveRun(LF.App.game); LF.App.game = null; LF.UI.showMenu()")
+    pg.reload()
+    pg.wait_for_timeout(500)
+    check("it's remembered next time", ev("LF.Save.data.settings.auto") is True)
+    click("[data-a=resume]", 300)
+    check("and in a level you carry on", ev("[LF.App.game.auto, LF.App.paused]") == [True, True])
+    click("[data-a=pausemenu]", 250)
+    click("#modal [data-k=auto]")
+    check("another press turns it off", ev("[LF.Save.data.settings.auto, LF.App.game.auto]") == [False, False])
+    click("#modal [data-a=closemodal]")
+
     # ---- a win counts even if the app is closed before the results show ----
     ev("LF.Save.reset(); LF.UI.startLevel('1.1', false); LF.App.game.build('pulse', 0, 3, 2); LF.App.game.callNext(); LF.App.game.earned.jade = 25; LF.App.game.finish(true)")
     pg.wait_for_timeout(120)

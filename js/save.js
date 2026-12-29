@@ -5,7 +5,7 @@
   // runs: one saved run per level, saved at the start of each wave and whenever you leave or switch apps. lastRun: the one "Continue" opens.
   const defaults = () => ({
     v: 1, res: LF.noRes(), research: {}, forks: {}, levels: {}, endlessBest: 0,
-    kills: {}, settings: { sound: true, shake: true, speed: 1 }, hints: {}, runs: {}, lastRun: null, played: 0,
+    kills: {}, settings: { sound: true, shake: true, speed: 1, auto: false }, hints: {}, runs: {}, lastRun: null, played: 0,
   });
   const obj = (o) => (o && typeof o === 'object' ? o : {});
   const Save = (LF.Save = {

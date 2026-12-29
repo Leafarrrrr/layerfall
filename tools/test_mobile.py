@@ -105,6 +105,22 @@ def fits(pg, name):
     check(f"{name}: everything fits", not bad, "; ".join(bad))
 
 
+def whole_menu(pg, tag, inset=None):
+    """The pause screen shows everything at once: no scrolling, and the switch is easy to hit."""
+    pg.evaluate("document.querySelector('.pausebar [data-a=pausemenu]').click()")
+    pg.wait_for_timeout(350)
+    fits(pg, f"{tag} pause menu")
+    if inset:
+        clear_of_notch(pg, f"{tag} pause menu", *inset)
+    r = pg.evaluate("""() => { const q = document.querySelector('#modal .in'), b = q.querySelector('[data-k=auto]').getBoundingClientRect(), hit = (y) => document.elementFromPoint((b.left + b.right) / 2, y), el = q.querySelector('[data-k=auto]');
+      return [q.scrollHeight - q.clientHeight, hit(b.top - 5) === el && hit(b.bottom + 5) === el]; }""")
+    check(f"{tag}: pause menu needs no scrolling", r[0] < 3, str(r))
+    check(f"{tag}: the auto early wave switch is big enough to tap", r[1], str(r))
+    shot(pg, f"size-{tag}-pause")
+    pg.evaluate("document.querySelector('#modal [data-a=closemodal]').click()")
+    pg.wait_for_timeout(100)
+
+
 with sync_playwright() as p:
     browser = p.chromium.launch(channel="msedge") if args.browser == "edge" else p.webkit.launch()
     phone = {k: v for k, v in p.devices["iPhone 14"].items() if k != "default_browser_type"}
@@ -187,6 +203,11 @@ with sync_playwright() as p:
     tap_sel(pg, ".pausebar [data-a=pausemenu]", 400)
     shot(pg, "09-pause-menu")
     fits(pg, "pause menu")
+    tap_sel(pg, "#modal [data-k=auto]")
+    check("auto early wave switches on with a tap", pg.evaluate("[LF.Save.data.settings.auto, LF.App.game.auto]") == [True, True])
+    shot(pg, "09-pause-menu-auto")
+    tap_sel(pg, "#modal [data-k=auto]")
+    check("and off again", pg.evaluate("[LF.Save.data.settings.auto, LF.App.game.auto]") == [False, False])
     look = "(() => { const g = LF.App.game; return [g.wave, g.coins, g.lives, g.enemies.length, g.spawnQ.length, g.towers.length]; })()"
     before = pg.evaluate(look)
     tap_sel(pg, "[data-a=quit]", 900)
@@ -304,6 +325,7 @@ with sync_playwright() as p:
         pg.evaluate("LF.UI.startLevel('2.1', true)")
         pg.wait_for_timeout(450)
         fits(pg, f"{tag} level, paused")
+        whole_menu(pg, tag)
         pg.evaluate("document.querySelector('.pausebar [data-a=resumeplay]').click(); LF.App.speed = 1")
         pg.wait_for_timeout(200)
         fits(pg, f"{tag} level")
@@ -336,6 +358,7 @@ with sync_playwright() as p:
         pg.evaluate("LF.UI.startLevel('2.1', true)")
         pg.wait_for_timeout(400)
         clear_of_notch(pg, f"{tag} paused", *inset)
+        whole_menu(pg, tag, inset)
         shot(pg, f"{tag}-2-paused")
         pg.evaluate("document.querySelector('.pausebar [data-a=resumeplay]').click()")
         tap_tile(pg, 0, 3, 6, 400)
