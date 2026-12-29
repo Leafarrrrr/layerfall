@@ -5,7 +5,7 @@
   const A = LF.Art, Save = LF.Save, TAU = Math.PI * 2;
   const BY = [172, 462, 752, 942, 1062, 1182, 1302, 1422]; // where each band starts; the last one is where they end
   const W = 1440, CORE = { x: 720, y: 72 }, END = { x: 720, y: 1486 }, GAP = 30, SIDE = 60, X0 = -SIDE - 90, X1 = W + SIDE + 90;
-  const STONE = ['#383940', '#2b363c', '#322d40', '#1d222b', '#1c1e2b', '#1e1a29', '#241925'];
+  const STONE = ['#2c3550', '#223a47', '#322a4b', '#1b2230', '#1a1e30', '#1d182e', '#251828'];
   const rootOf = (id) => LF.ROOTS.find((r) => r.id === id);
   const pos = new Map();
   for (const n of LF.RESEARCH) {
@@ -20,7 +20,7 @@
   const imgs = new Map(), sprites = new Map();
   function img(name) { let m = imgs.get(name); if (!m) { m = new Image(); m.onload = () => sprites.clear(); m.src = LF.PICS[name] || ''; imgs.set(name, m); } return m.complete && m.naturalWidth ? m : null; }
   if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', () => sprites.clear());
-  P.warm = () => { for (const k in LF.PICS) if (/^[trpc]_|^core$|^stone$/.test(k)) img(k); };
+  P.warm = () => { for (const k in LF.PICS) if (/^[trpc]_|^core$/.test(k)) img(k); };
 
   /* ---------- the stone ---------- */
   let strata = null, wires = null, deep = null, bed = null, bedKey = '', drawn = null, drawnKey = '';
@@ -178,7 +178,6 @@
       if (open[i]) { c.globalCompositeOperation = 'lighter'; c.strokeStyle = A.rgba(B.color, 0.05); for (const w of [7, 12, 18, 26]) { c.lineWidth = w; c.stroke(S.rim); } }
     }
     c.globalCompositeOperation = 'source-over';
-    const st = img('stone'); if (st) { c.fillStyle = c.createPattern(st, 'repeat'); for (const S of strata) c.fillRect(x0, S.y0, w0, S.y1 - S.y0); }
     // the way down to roots nobody has reached yet
     c.lineWidth = 11; c.strokeStyle = 'rgba(6,8,12,.7)'; for (const w of deep.wires) c.stroke(w.p); c.lineWidth = 4; c.strokeStyle = '#2b303c'; for (const w of deep.wires) c.stroke(w.p);
     for (const n of deep.nodes) { c.save(); c.translate(n.x, n.y); face(c, reg(8, 27, RIM), '#0b0d12'); gem(c, n.big ? 6 : 8, n.big ? 23 : 20, n.big ? TAU / 12 : RIM, A.mix('#272c37', LF.BANDS[n.band - 1].color, 0.13)); c.restore(); }
@@ -206,7 +205,7 @@
     }
     drawn = now;
   }
-  const ready = () => ['stone', 'core', 'c_jade', 'c_cobalt', 'c_amethyst'].every(img);
+  const ready = () => ['core', 'c_jade', 'c_cobalt', 'c_amethyst'].every(img);
   /* have the stone ready before anyone asks for it */
   P.prepare = function () {
     if (!strata) { makeStone(); makeWires(); P.warm(); }

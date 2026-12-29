@@ -29,19 +29,17 @@ with sync_playwright() as p:
     names = pg.evaluate("Object.keys(PICS)")
     ims = {}
     for n in names:
-        o = pg.evaluate("(n) => ({ url: PICS[n].draw(), w: PICS[n].w, h: PICS[n].h, q: PICS[n].q || 84, trim: PICS[n].trim !== false })", n)
+        o = pg.evaluate("(n) => ({ url: PICS[n].draw(), w: PICS[n].w, h: PICS[n].h, q: PICS[n].q || 84 })", n)
         im = Image.open(io.BytesIO(base64.b64decode(o["url"].split(",")[1]))).convert("RGBA")
-        if o["trim"]:  # cut the empty edges off, then sit it in the middle of its frame
-            box = im.getchannel("A").point(lambda v: 255 if v > 26 else 0).getbbox()
-            pad = round(max(box[2] - box[0], box[3] - box[1]) * 0.05)
-            im = im.crop((max(0, box[0] - pad), max(0, box[1] - pad), min(im.width, box[2] + pad), min(im.height, box[3] + pad)))
-            k = min(o["w"] / im.width, o["h"] / im.height)
-            im = im.resize((max(1, round(im.width * k)), max(1, round(im.height * k))), Image.LANCZOS)
-            fr = Image.new("RGBA", (o["w"], o["h"]))
-            fr.paste(im, ((o["w"] - im.width) // 2, (o["h"] - im.height) // 2))
-            im = fr
-        else:
-            im = im.resize((o["w"], o["h"]), Image.LANCZOS)
+        # cut the empty edges off, then sit it in the middle of its frame
+        box = im.getchannel("A").point(lambda v: 255 if v > 26 else 0).getbbox()
+        pad = round(max(box[2] - box[0], box[3] - box[1]) * 0.05)
+        im = im.crop((max(0, box[0] - pad), max(0, box[1] - pad), min(im.width, box[2] + pad), min(im.height, box[3] + pad)))
+        k = min(o["w"] / im.width, o["h"] / im.height)
+        im = im.resize((max(1, round(im.width * k)), max(1, round(im.height * k))), Image.LANCZOS)
+        fr = Image.new("RGBA", (o["w"], o["h"]))
+        fr.paste(im, ((o["w"] - im.width) // 2, (o["h"] - im.height) // 2))
+        im = fr
         buf = io.BytesIO()
         im.save(buf, "WEBP", quality=o["q"], method=6, alpha_quality=88)
         ims[n] = im

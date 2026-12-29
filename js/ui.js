@@ -17,6 +17,7 @@
     infinity: '<path d="M7 8.5c-2 0-3.5 1.6-3.5 3.5S5 15.5 7 15.5c3.4 0 6.6-7 10-7 2 0 3.5 1.6 3.5 3.5s-1.5 3.5-3.5 3.5c-3.4 0-6.6-7-10-7z" fill="none" stroke="currentColor" stroke-width="2.6"/>',
     restart: '<path d="M12 4a8 8 0 1 1-7.4 5H2l4-5 4 5H7.2A5.4 5.4 0 1 0 12 6.6z"/>',
     undo: '<path d="M9 5 3 10l6 5v-3.4c4.6 0 7.4 1.4 9.4 5.4-.6-5.6-3.6-9.4-9.4-9.6z"/>',
+    whole: '<path d="M2.5 9V2.5H9V5H5v4zM15 2.5h6.5V9H19V5h-4zM2.5 15H5v4h4v2.5H2.5zM19 15h2.5v6.5H15V19h4z"/><path d="m12 7 5 5-5 5-5-5z"/>',
   };
   // `color` as well as `fill`: some icons are drawn with stroke="currentColor"
   const svg = (n, c, s) => `<svg class="ic" width="${s || 22}" height="${s || 22}" viewBox="0 0 24 24" fill="${c || 'currentColor'}"${c && c !== 'currentColor' ? ` color="${c}"` : ''} aria-hidden="true">${ICON[n] || ''}</svg>`;
@@ -61,27 +62,58 @@
     for (const k of ['snug', 'snug2']) { if (q.scrollHeight <= q.clientHeight + 1) return; c.add(k); }
   });
 
-  /* Which board is drawing: taps on it come here. (main.js calls this again if the 3D board makes way for the plain one.) */
+  /* Which board is drawing: fingers on it come here. (main.js calls this again if the 3D board makes way for the plain one.)
+     A quick touch that stays put is a tap. One finger that moves drags the board, and two fingers zoom it as well. */
   UI.use = function (renderer) {
     R = renderer; R.shakeOn = Save.data.settings.shake;
-    const cv = R.cv;
-    let down = null;
-    cv.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId }; });
-    const up = (e) => {
-      if (!down || e.pointerId !== down.id) return;
-      const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y), dt = performance.now() - down.t;
-      down = null;
-      if (moved < 14 && dt < 700 && S.screen === 'game') tapGame(e.clientX, e.clientY, e.pointerType !== 'mouse');
+    const cv = R.cv, rig = R.rig, pts = new Map();
+    let tap = null, go = null, pinched = false;
+    const mid = () => { const [a, b] = pts.values(), c = b || a; return { x: (a.x + c.x) / 2, y: (a.y + c.y) / 2, d: Math.hypot(a.x - c.x, a.y - c.y) }; };
+    const grab = (at) => { const q = at || mid(); rig.grab(q.x, q.y, q.d); go = { x: q.x, y: q.y, t: performance.now(), t0: performance.now(), vx: 0, vy: 0 }; doneHint('view'); };
+    const move = () => {
+      const q = mid(), now = performance.now(), dt = Math.max(1, now - go.t) / 1000; rig.drag(q.x, q.y, q.d);
+      go.vx += ((q.x - go.x) / dt - go.vx) * 0.4; go.vy += ((q.y - go.y) / dt - go.vy) * 0.4; go.x = q.x; go.y = q.y; go.t = now;
     };
-    cv.addEventListener('pointerup', up);
-    cv.addEventListener('pointercancel', () => { down = null; });
+    cv.addEventListener('pointerdown', (e) => {
+      if (e.isPrimary) { pts.clear(); if (go) { rig.drop(0, 0); go = null; } } // the first finger: whatever was still down here has gone
+      if (S.screen !== 'game' || pts.size > 1 || e.button > 1) return;
+      const slid = rig.stop(), mouse = e.pointerType === 'mouse';
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      try { cv.setPointerCapture(e.pointerId); } catch (_) {}
+      if (pts.size > 1) { tap = null; pinched = true; grab(); } else { pinched = false; tap = { x: e.clientX, y: e.clientY, t: performance.now(), slop: mouse ? 6 : 12, no: slid || e.button > 0 }; }
+    });
+    cv.addEventListener('pointermove', (e) => {
+      const q = pts.get(e.pointerId); if (!q) return;
+      q.x = e.clientX; q.y = e.clientY;
+      if (S.screen !== 'game') return;
+      if (tap) { const l = Math.hypot(q.x - tap.x, q.y - tap.y); if (l < tap.slop) return; const k = tap.slop / l; grab({ x: tap.x + (q.x - tap.x) * k, y: tap.y + (q.y - tap.y) * k, d: 0 }); tap = null; if (e.pointerType === 'mouse') cv.style.cursor = 'grabbing'; }
+      if (go) move();
+    });
+    const up = (e, off) => {
+      if (!pts.delete(e.pointerId)) return;
+      const was = tap, now = performance.now(); tap = null; cv.style.cursor = '';
+      if (was) { if (!off && !was.no && Math.hypot(e.clientX - was.x, e.clientY - was.y) < was.slop && now - was.t < 700 && S.screen === 'game') tapGame(e.clientX, e.clientY, e.pointerType !== 'mouse'); return; }
+      if (pts.size) { grab(); return; } // the finger that stays goes on dragging
+      if (!go) return;
+      const rest = off || now - go.t > 70 || (pinched && now - go.t0 < 120); // it had stopped, or it is only the second finger of a pinch leaving
+      rig.drop(rest ? 0 : go.vx, rest ? 0 : go.vy, pinched && now - go.t0 < 400); go = null;
+    };
+    cv.addEventListener('pointerup', (e) => up(e, false));
+    cv.addEventListener('pointercancel', (e) => up(e, true));
+    cv.addEventListener('wheel', (e) => {
+      e.preventDefault(); if (S.screen !== 'game') return;
+      // a mouse wheel moves in steps of about 100, a trackpad in many small ones; with ctrl it is two fingers pinching a trackpad
+      const d = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 300 : 1);
+      rig.zoom(e.clientX, e.clientY, Math.exp(-Math.max(-240, Math.min(240, d)) * (e.ctrlKey ? 0.011 : 0.0017))); doneHint('view');
+    }, { passive: false });
+    // a drag that starts at the very edge must not turn into Safari's swipe back to the last page
+    cv.addEventListener('touchstart', (e) => { const x = e.touches[0].clientX; if (e.cancelable && S.screen === 'game' && (x < 24 || x > window.innerWidth - 24)) e.preventDefault(); }, { passive: false });
     noGhost(cv);
   };
   /* A sheet can open right under your finger. Without this, the browser's own click after the tap would press whatever button is there. */
   const noGhost = (LF.noGhost = (el) => el.addEventListener('touchend', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false }));
   UI.init = function (renderer) {
     root = document.getElementById('ui');
-    document.documentElement.style.setProperty('--stone', `url(${LF.PICS.stone})`);
     root.addEventListener('click', onClick);
     UI.use(renderer);
     document.addEventListener('gesturestart', (e) => e.preventDefault());
@@ -209,6 +241,7 @@
     updateHud();
     if (map.id === '1.1') hint('build', 'Tap a tile next to the road to build a tower.');
     else if (g.nL > 1) hint('layers', `This level has ${g.nL} layers. Anything that gets past you here falls down the shaft to the next one.`, 14000);
+    if (map.id !== '1.1') viewHint();
     if (!g.started) toast(`${map.endless ? 'Endless' : map.id + ' ' + map.name}${map.endless ? '' : ': ' + map.waves + ' waves'}`, null, 2200);
   };
   function hudHtml(g) {
@@ -222,7 +255,7 @@
         <button class="pill" data-a="speed" id="bSpeed" aria-label="Game speed"><b></b><span class="sp2"><i></i><i></i><i></i></span></button>
       </div>
       <div class="layerbar" id="layerBar"></div>
-      <div class="stagebox" id="stage"></div>
+      <div class="stagebox" id="stage"><button class="ib whole off" id="bWhole" data-a="whole" aria-label="Show the whole board">${svg('whole', '#fff', 24)}</button></div>
       <div class="tray">
         <div class="abilwrap"><div class="abils" id="abils"></div><div class="energy" id="energy" aria-label="Ability energy"><div class="seg" id="eSeg"></div><span id="eTime"></span></div></div>
         <div class="sp"></div>
@@ -255,6 +288,8 @@
     box.querySelectorAll('.ab').forEach((b) => LF.glyphIcon(b.querySelector('canvas'), ABIL_GLYPH[b.dataset.n], 34, '#fff', LF.ABILITIES[b.dataset.n].color));
     $('#eSeg').innerHTML = '<i></i>'.repeat(g.energyMax);
   }
+  /* the button that puts the camera back shows up once you have moved it */
+  function updateView() { const b = $('#bWhole'), on = R.rig.moved(); if (b) { b.classList.toggle('off', !on); $('#hud').classList.toggle('moved', on); } }
   /* play a short CSS animation again from the start */
   const kick = (el, cls) => { if (!el) return; el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); };
   function updateHud() {
@@ -270,7 +305,7 @@
     if (g.nL > 1) {
       for (let i = 0; i < g.nL; i++) {
         const n = g.countOn(i), inc = g.incoming(i), el = $('#lc' + i);
-        if (el) { setText(el, inc ? `${n} \u25BC${inc}` : n); el.classList.toggle('hot', i === g.nL - 1 && n > 0); el.classList.toggle('none', !n && !inc); }
+        if (el) { setText(el, inc ? `${n} \u25BC${inc}` : n); el.classList.toggle('inc', inc > 0); el.classList.toggle('hot', i === g.nL - 1 && n > 0); el.classList.toggle('none', !n && !inc); }
         const b = root.querySelector(`.lt[data-l="${i}"]`); if (b) b.classList.toggle('on', R.view.target < 0.5 && R.view.hand === i);
       }
       const f = $('#bFan'); if (f) f.classList.toggle('on', R.view.target > 0.5);
@@ -279,7 +314,7 @@
     root.querySelectorAll('#eSeg i').forEach((q, i) => { q.classList.toggle('on', i < g.energy); q.style.setProperty('--p', i === g.energy ? part.toFixed(2) : 0); });
     set('eTime', g.energy >= g.energyMax ? 'Full' : !g.started ? '' : Math.ceil((g.energyPeriod - g.energyT) / (1 + g.meta.energyRegen)) + 's');
     root.querySelectorAll('.ab').forEach((b) => { const c = LF.ABILITIES[b.dataset.n].cost; b.classList.toggle('off', g.energy < c); b.classList.toggle('aim', S.aim === b.dataset.n); b.style.setProperty('--f', Math.min(1, (g.energy + part) / c).toFixed(2)); });
-    updateNext();
+    updateNext(); updateView();
     if (S.sel && S.sel.tower) refreshTowerSheet();
     else if (S.sel && !S.sel.tower) refreshBuildSheet();
   }
@@ -320,7 +355,7 @@
     let p = R.pick(sx, sy);
     if (!p) { closeSheet(); return; }
     if (touch && p.flat && !S.sel) { const c0 = g.cell(p.layer, p.x, p.y); if (!c0 || c0.kind === 'road') p = nearTile(p) || p; }
-    if (p.stack) { R.view.hand = p.layer; R.view.target = 0; closeSheet(); LF.Audio.play('ui'); updateHud(); return; }
+    if (p.stack) { R.view.hand = p.layer; R.view.target = 0; R.rig.show(p.fx, p.fy); closeSheet(); LF.Audio.play('ui'); updateHud(); return; }
     if (p.x < 0 || p.y < 0 || p.x >= g.W || p.y >= g.H) { closeSheet(); return; }
     const t = g.towerAt(p.layer, p.x, p.y);
     if (t) { openTower(t); return; }
@@ -387,11 +422,13 @@
     const fl = R.fit; if (!fl) return;
     const [sx, sy] = R.spot(li, x, y);
     // where the sheet will settle, not where its slide-in animation has it now
-    const left = s.offsetLeft, box = $('#hbox'), pad = fl.sFlat * 0.95;
-    const top = s.offsetTop + (box && sx - pad < left + box.offsetWidth ? Math.min(0, box.offsetTop) : 0); // the tower in the panel stands out over its top edge
+    const left = s.offsetLeft, box = $('#hbox'), tile = fl.sFlat * R.rig.to[0].k * 0.95;
+    const top = s.offsetTop + (box && sx - tile < left + box.offsetWidth ? Math.min(0, box.offsetTop) : 0); // the tower in the panel stands out over its top edge
     // slide the board into the space that's left, with the tile you picked near the middle; once there, only move if a tile would be hidden
     const side = s.offsetWidth < window.innerWidth * 0.6, F = R.focus, B = R.edges(li), i = side ? 0 : 1, p = side ? sx : sy, now = side ? F.tx : F.ty;
-    const a0 = (side ? R.area.x : R.area.y) + 6, a1 = (side ? left : top) - 6, size = B[i + 2] - B[i];
+    const a0 = (side ? R.area.x : R.area.y) + 6, a1 = (side ? left : top) - 6, size = B[i + 2] - B[i], pad = Math.min(tile, (a1 - a0) / 2 - 1);
+    // you have moved the camera yourself: leave it there, unless the tile would be hidden
+    if (R.rig.moved(0)) { const keep = Math.max(a0 + pad - p, Math.min(a1 - pad - p, now)); F.tx = side ? keep : 0; F.ty = side ? 0 : keep; return; }
     if (now && p + now - pad > a0 && p + now + pad < a1 && (B[i] + now <= a0 + 1 || size < a1 - a0)) return;
     const go = size <= a1 - a0 ? (a0 + a1 - B[i] - B[i + 2]) / 2 : Math.max(a1 - B[i + 2], Math.min(a0 - B[i], (a0 + a1) / 2 - p));
     F.tx = side ? go : 0; F.ty = side ? 0 : go;
@@ -540,6 +577,8 @@
     S.hints = S.hints.filter((h) => { if (h.key === key) clearTimeout(h.timer); return h.key !== key; });
     if (S.hints.length !== n) { const el = $('#hint'); if (el) el.dataset.k = ''; drawHint(); }
   }
+  const mouse = () => !!window.matchMedia && matchMedia('(hover: hover) and (pointer: fine)').matches;
+  const viewHint = () => hint('view', `${mouse() ? 'Scroll' : 'Pinch'} to <b>zoom</b>. Drag to <b>move</b> around.`, 10000);
   function clearHints() { S.hints.forEach((h) => clearTimeout(h.timer)); S.hints = []; }
 
   /* ---------- game events ---------- */
@@ -562,8 +601,9 @@
       } else if (v.e === 'end') {
         const sum = settle(g); // paid out right away: closing the app now can't lose a win
         setTimeout(() => { if (S.game === g) results(g, sum); }, 900);
-      } else if (v.e === 'clear' && g.wave >= 2 && g.coins >= LF.TOWERS.miner.cost && !g.towers.some((t) => t.type === 'miner')) {
-        hint('miner', 'Got coins to spare? Build a <b>Miner</b> on the crystals. They pay for research.', 20000);
+      } else if (v.e === 'clear') {
+        viewHint();
+        if (g.wave >= 2 && g.coins >= LF.TOWERS.miner.cost && !g.towers.some((t) => t.type === 'miner')) hint('miner', 'Got coins to spare? Build a <b>Miner</b> on the crystals. They pay for research.', 20000);
       }
     }
   };
@@ -630,20 +670,21 @@
       <p class="note">${inTab ? 'Add this page to your home screen to play full screen, even offline.<br>' : ''}Layerfall ${LF.VERSION}. Your progress is saved on this device.</p>`);
   }
   function howto() {
-    const keys = window.matchMedia && matchMedia('(hover: hover) and (pointer: fine)').matches;
+    const keys = mouse();
     modal(`<h2>How to play</h2><div class="howto">
       <div>${pic('t_pulse')}<span><b>Build</b> on the tiles beside the road. Tap a tower to upgrade or sell it.</span></div>
       <div>${pic('heart')}<span>Enemies walk to the <b>core</b>. Each one that gets there costs lives.</span></div>
       <div>${pic('m_1.2')}<span>Most levels have <b>layers</b>. Anything that gets past you falls down a shaft to the layer below.</span></div>
-      <div>${stack(42)}<span>Press <b>Fan</b> to see every layer. Tap one to build on it.</span></div>
+      <div>${stack(42)}<span>Press <b>Fan</b> to see every layer, and tap one to go there. ${keys ? 'Scroll' : 'Pinch'} to <b>zoom</b>, drag to <b>move</b>.</span></div>
       <div>${pic('t_miner')}<span>Build <b>Miners</b> on crystals. Crystals pay for <b>research</b> between levels.</span></div>
       <div>${svg('bolt', '#46dcff', 38)}<span><b>Abilities</b> use energy, which refills over time.</span></div>
-      </div>${keys ? '<p class="note">Keys: Space for the next wave, Tab to fan, 1 to 3 for layers, F for speed, P to pause, Q W E R for abilities.</p>' : ''}<div class="col"><button class="btn gold" data-a="closemodal">Got it</button></div>`);
+      </div>${keys ? '<p class="note">Keys: Space for the next wave, Tab to fan, 1 to 3 for layers, F for speed, P to pause, Q W E R for abilities, + and - to zoom, arrows to move, 0 to see it all.</p>' : ''}<div class="col"><button class="btn gold" data-a="closemodal">Got it</button></div>`);
   }
 
   /* ---------- clicks ---------- */
   function toLayer(l) { R.view.hand = l; R.view.target = 0; closeSheet(); endAim(); LF.Audio.play('ui'); doneHint('fell'); doneHint('layers'); updateHud(); }
-  function toggleFan() { R.view.target = R.view.target > 0.5 ? 0 : 1; closeSheet(); endAim(); LF.Audio.play('ui'); doneHint('fell'); doneHint('layers'); updateHud(); }
+  function toggleFan() { R.view.target = R.view.target > 0.5 ? 0 : 1; if (R.view.target) R.rig.fresh(); closeSheet(); endAim(); LF.Audio.play('ui'); doneHint('fell'); doneHint('layers'); updateHud(); }
+  function wholeBoard() { R.rig.reset(); focusSel(); updateHud(); }
   function nextSpeed() { S.speed = S.speed === 1 ? 2 : S.speed === 2 ? 4 : 1; Save.data.settings.speed = S.speed; Save.save(); LF.Audio.play('ui'); updateHud(); }
   function nextWave() {
     const g = S.game;
@@ -699,6 +740,7 @@
       case 'speed': nextSpeed(); break;
       case 'layer': toLayer(+b.dataset.l); break;
       case 'fan': toggleFan(); break;
+      case 'whole': wholeBoard(); LF.Audio.play('ui'); break;
       case 'next': nextWave(); break;
       case 'ab': useAbility(b.dataset.n); break;
       case 'aimcancel': endAim(); break;
@@ -720,6 +762,7 @@
     el._flash = true; old.textContent = msg; old.style.color = '#ff8a94';
     setTimeout(() => { el._flash = false; old.innerHTML = t; old.style.color = ''; }, 1600);
   }
+  const ARROW = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
   function onKey(e) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const g = S.game, k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
@@ -736,6 +779,9 @@
     else if ((k === ' ' || k === 'Enter') && !onButton) { e.preventDefault(); if (!e.repeat) nextWave(); }
     else if (k === 'Tab' && !onButton && !e.shiftKey) { e.preventDefault(); if (g.nL > 1) toggleFan(); }
     else if (/^[1-4]$/.test(k) && +k <= g.nL) toLayer(+k - 1);
+    else if (k === '+' || k === '=' || k === '-' || k === '_') { const [x, y] = R.rig.mid(); R.rig.zoom(x, y, k === '+' || k === '=' ? 1.25 : 0.8); doneHint('view'); }
+    else if (k === '0') wholeBoard();
+    else if (ARROW[k]) { e.preventDefault(); R.rig.nudge(ARROW[k][0] * 90, ARROW[k][1] * 90); doneHint('view'); }
     else if (k === 'f') nextSpeed();
     else if (k === 'p') setPaused(!S.paused);
     else if (k === 'q') useAbility('strike'); else if (k === 'w') useAbility('freeze'); else if (k === 'e') useAbility('seal'); else if (k === 'r') useAbility('collapse');

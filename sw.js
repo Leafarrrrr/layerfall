@@ -1,11 +1,11 @@
 /* Layerfall offline copy. tools/release.py stamps the version here and on every file in index.html,
    so one release is always played as a whole: never half old files, half new. */
-const V = '1.1.2';
+const V = '1.2.0';
 const CACHE = 'layerfall-' + V;
 const GAME = [
   './', 'index.html', 'manifest.webmanifest',
   ...['css/game.css', 'css/panels.css', 'js/data.js', 'js/art.js', 'js/pics.js', 'js/engine.js', 'js/save.js',
-    'js/gl.js', 'js/models.js', 'js/render.js', 'js/render2d.js', 'js/hero.js', 'js/audio.js', 'js/ui.js',
+    'js/gl.js', 'js/models.js', 'js/rig.js', 'js/render.js', 'js/render2d.js', 'js/hero.js', 'js/audio.js', 'js/ui.js',
     'js/roots.js', 'js/research.js', 'js/main.js'].map((f) => f + '?v=' + V),
 ];
 const EXTRAS = [

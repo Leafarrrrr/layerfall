@@ -15,7 +15,7 @@
       this.dpr = 1; this.vw = 1; this.vh = 1;
       this.area = { x: 0, y: 0, w: 1, h: 1 }; this.fit = null;
       this.view = { t: 0, target: 0, hand: 0, sway: 0 };
-      this.focus = { x: 0, y: 0, tx: 0, ty: 0 };
+      this.focus = { x: 0, y: 0, tx: 0, ty: 0 }; this.rig = new LF.Rig(this);
       this.fx = []; this.game = null; this.px = 0; this.time = 0; this.shake = 0;
       this.sel = null; this.preview = null; this.targeting = null;
       this.reduced = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -40,7 +40,7 @@
     setGame(g, keepView) {
       this.game = g; this.fx = [];
       if (!g) { this.base = null; this.px = 0; return; }
-      if (!keepView) { this.view.hand = 0; this.view.t = this.view.target = 0; }
+      if (!keepView) { this.view.hand = 0; this.view.t = this.view.target = 0; this.rig.clear(); }
       this.sel = null; this.preview = null; this.targeting = null;
       this.focus.x = this.focus.y = this.focus.tx = this.focus.ty = 0;
       this.px = 0;
@@ -52,15 +52,13 @@
       const g = x.createRadialGradient(w * 0.5, h * 0.45, 10, w * 0.5, h * 0.45, Math.max(w, h) * 0.75);
       g.addColorStop(0, '#151a25'); g.addColorStop(1, '#0a0c11');
       x.fillStyle = g; x.fillRect(0, 0, w, h);
-      const r = LF.rng(7);
-      for (let i = 0; i < (w * h) / 9000; i++) { const s = (1 + r() * 4) * this.dpr; x.fillStyle = `rgba(140,155,185,${0.025 + r() * 0.05})`; x.fillRect(r() * w, r() * h, s, s); }
       this.bg = c;
     }
 
     /* ---------- camera ---------- */
-    rawCam(e, s, cx, cy, sway) {
+    rawCam(e, s, cx, cy, sway, ox = 0, oy = 0) {
       const g = this.game, phi = PHI * e, th = TH * e + (sway || 0), step = this.step * e;
-      return { e, phi, th, step, s, cx, cy, tx: g.W / 2, ty: g.H / 2, tz: (-(g.nL - 1) * step) / 2, ct: Math.cos(th), st: Math.sin(th), cp: Math.cos(phi), sp: Math.sin(phi) };
+      return { e, phi, th, step, s, cx, cy, tx: g.W / 2 + ox, ty: g.H / 2 + oy, tz: (-(g.nL - 1) * step) / 2, ct: Math.cos(th), st: Math.sin(th), cp: Math.cos(phi), sp: Math.sin(phi) };
     }
     computeFit() {
       const g = this.game, a = this.area;
@@ -83,15 +81,19 @@
       }
       const [x0, x1, y0, y1] = box(g.nL);
       const sStack = Math.min(a.w / (x1 - x0), a.h / (y1 - y0)) * 0.95;
-      this.fit = { sFlat, cxF: a.x + a.w / 2, cyF: a.y + a.h / 2, sStack, cxS: a.x + a.w / 2 - ((x0 + x1) / 2) * sStack, cyS: a.y + a.h / 2 - ((y0 + y1) / 2) * sStack };
+      this.fit = { sFlat, cxF: a.x + a.w / 2, cyF: a.y + a.h / 2, sStack, cxS: a.x + a.w / 2 - ((x0 + x1) / 2) * sStack, cyS: a.y + a.h / 2 - ((y0 + y1) / 2) * sStack, stack: [x0, y0, x1, y1] };
+      this.rig.fix();
     }
     cam() {
       const v = this.view, f = this.fit;
       const e = this.reduced ? (v.t >= 0.5 ? 1 : 0) : ease(v.t);
-      const s = f.sFlat + (f.sStack - f.sFlat) * e;
-      const cx = f.cxF + (f.cxS - f.cxF) * e + this.focus.x * (1 - e), cy = f.cyF + (f.cyS - f.cyF) * e + this.focus.y * (1 - e);
-      return this.rawCam(e, s, cx, cy, v.sway * e);
+      const [F, K] = this.rig.at, [mx, my] = this.rig.mid(), mix = (a, b) => a + (b - a) * e, s = mix(f.sFlat * F.k, f.sStack * K.k);
+      const cx = mix(f.cxF, mx + (f.cxS - mx - K.x * f.sStack) * K.k) + this.focus.x * (1 - e), cy = mix(f.cyF, my + (f.cyS - my - K.y * f.sStack) * K.k) + this.focus.y * (1 - e);
+      return this.rawCam(e, s, cx, cy, v.sway * e, F.x * (1 - e), F.y * (1 - e));
     }
+    /* for the rig: the tile under a point on the screen, and the edges of what there is to look at */
+    under(q, sx, sy) { const f = this.fit, g = this.game, s = f.sFlat * q.k; return { x: (sx - f.cxF) / s + g.W / 2 + q.x, y: (sy - f.cyF) / s + g.H / 2 + q.y }; }
+    room(m) { const g = this.game; return m ? this.fit.stack : [0.5, 0.5, g.W - 0.5, g.H - 0.5]; }
     proj(c, x, y, zl, dz) {
       const X = x - c.tx, Y = y - c.ty, z = -zl * c.step + (dz || 0);
       const xr = X * c.ct - Y * c.st, yr = X * c.st + Y * c.ct;
@@ -128,17 +130,19 @@
     tileScreen(li, x, y) { const c = this.cam(); return this.proj(c, x + 0.5, y + 0.5, li); }
     tileSize() { return this.cam().s; }
     /* the part of the screen a layer's board takes up when you look straight at it: [left, top, right, bottom] */
-    edges(li) { const r = [1e9, 1e9, -1e9, -1e9], s = this.fit.sFlat / 2; for (const c of this.game.layers[li].cells.values()) { const p = this.spot(li, c.x, c.y); r[0] = Math.min(r[0], p[0] - s); r[1] = Math.min(r[1], p[1] - s); r[2] = Math.max(r[2], p[0] + s); r[3] = Math.max(r[3], p[1] + s); } return r; }
+    edges(li) { const r = [1e9, 1e9, -1e9, -1e9], s = (this.fit.sFlat * this.rig.to[0].k) / 2; for (const c of this.game.layers[li].cells.values()) { const p = this.spot(li, c.x, c.y); r[0] = Math.min(r[0], p[0] - s); r[1] = Math.min(r[1], p[1] - s); r[2] = Math.max(r[2], p[0] + s); r[3] = Math.max(r[3], p[1] + s); } return r; }
     /* has the camera stopped? */
-    still() { const f = this.focus, v = this.view; return v.t === v.target && Math.hypot(f.x - f.tx, f.y - f.ty) < 1; }
+    still() { const f = this.focus, v = this.view; return v.t === v.target && Math.hypot(f.x - f.tx, f.y - f.ty) < 1 && this.rig.still(); }
     /* where a tile sits when you look straight at its layer, before the board slides out of a sheet's way */
-    spot(li, x, y) { const f = this.fit, g = this.game; return [f.cxF + (x + 0.5 - g.W / 2) * f.sFlat, f.cyF + (y + 0.5 - g.H / 2) * f.sFlat]; }
+    spot(li, x, y) { const f = this.fit, g = this.game, q = this.rig.to[0], s = f.sFlat * q.k; return [f.cxF + (x + 0.5 - g.W / 2 - q.x) * s, f.cyF + (y + 0.5 - g.H / 2 - q.y) * s]; }
 
     /* ---------- static art ---------- */
+    /* how many pixels a tile is drawn with */
+    fine() { return Math.max(16, Math.min(120, Math.round(this.fit.sFlat * this.rig.to[0].k * this.dpr))); }
     rebuild() {
       const g = this.game;
       if (!g || !this.fit) return;
-      const px = Math.max(16, Math.min(120, Math.round(this.fit.sFlat * this.dpr)));
+      const px = this.fine();
       if (px === this.px && this.base && this.base.g === g) return;
       this.px = px;
       this.base = g.layers.map((L) => this.drawLayerArt(L)); this.base.g = g;
@@ -291,7 +295,8 @@
         v.t = v.target > v.t ? Math.min(v.target, v.t + dt / dur) : Math.max(v.target, v.t - dt / dur);
       }
       const k = Math.min(1, dt * 9);
-      this.focus.x += (this.focus.tx - this.focus.x) * k; this.focus.y += (this.focus.ty - this.focus.y) * k;
+      this.focus.x += (this.focus.tx - this.focus.x) * k; this.focus.y += (this.focus.ty - this.focus.y) * k; this.rig.tick(dt);
+      if (this.px && this.fit && this.rig.still() && Math.abs(this.fine() / this.px - 1) > 0.15) this.rebuild(); // sharp again once a zoom has settled
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
       if (this.bg) ctx.drawImage(this.bg, 0, 0); else { ctx.fillStyle = '#0a0c11'; ctx.fillRect(0, 0, this.cv.width, this.cv.height); }
       const g = this.game;
@@ -437,7 +442,7 @@
       }
       ctx.globalAlpha = 1;
       const rad = c.s * e.r * scale;
-      if (e.hitT > 0) this.glow(sx, sy, rad * 1.6, '#ffffff', 0.35 * alpha);
+      if (e.hitT > 0) this.glow(sx, sy, rad * 1.7, LF.ENEMIES[e.type].color, 0.6 * alpha);
       if (e.frozenT > 0 || e.slowT > 0) {
         this.screen(); ctx.globalAlpha = alpha * (e.frozenT > 0 ? 0.9 : 0.55); ctx.strokeStyle = '#8fe6ff'; ctx.lineWidth = e.frozenT > 0 ? 2.5 : 1.5;
         ctx.beginPath(); ctx.arc(sx, sy, rad * 1.25, 0, TAU); ctx.stroke(); ctx.globalAlpha = 1;

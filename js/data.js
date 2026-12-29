@@ -2,9 +2,9 @@
 window.LF = window.LF || {};
 (function (LF) {
   'use strict';
-  LF.VERSION = '1.1.2';
+  LF.VERSION = '1.2.0';
   LF.LAYER_COLORS = ['#f2dfb4', '#3ed3e2', '#b67dff', '#ff7aa8'];
-  LF.LAYER_TINTS = ['#ffa733', '#2fd3e6', '#a86bff', '#ff6a9e']; // the stone itself: warm at the top, colder as you go down
+  LF.LAYER_TINTS = ['#7f93c4', '#2fd3e6', '#a86bff', '#ff6a9e']; // a little of this goes into each layer's stone
   LF.layerNames = (n) => (n === 1 ? ['Top'] : n === 2 ? ['Top', 'Bottom'] : ['Top', 'Middle', 'Bottom']);
   LF.RES = {
     jade: { name: 'Jade', color: '#58d860' },

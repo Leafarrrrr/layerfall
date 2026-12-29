@@ -12,7 +12,6 @@
   --num: DINish, Bahnschrift, "DIN Alternate", "DIN Condensed", "Roboto Condensed", "Arial Narrow", sans-serif;
   --ui: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", sans-serif;
   --st: env(safe-area-inset-top, 0px); --sb: env(safe-area-inset-bottom, 0px); --sl: env(safe-area-inset-left, 0px); --sr: env(safe-area-inset-right, 0px);
-  --stone: linear-gradient(transparent, transparent); /* the boards' own stone: ui.js puts the picture here */
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; height: 100%; touch-action: manipulation; background: var(--bg); color: var(--ink); font-family: var(--ui); overflow: hidden; overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
@@ -27,10 +26,10 @@ svg.ic { display: block; flex: none; }
 .pi { display: block; flex: none; object-fit: contain; }
 
 /* ---------- cut stone and cut gems: what everything here is made of ---------- */
-/* a slab: a thin rim of colour round the same stone as the boards, two corners knocked off */
+/* a slab: a thin rim of colour round smooth cut stone, two corners knocked off */
 .sheet, .box, .mi, .lv, .hint, .toast, .aimbar, .pausebar, .rtip, .lt, .pill, .ib { isolation: isolate; }
 .sheet::before, .box::before, .mi::before, .lv::before, .hint::before, .toast::before, .aimbar::before, .pausebar::before, .rtip::before, .lt::before, .pill::before, .ib::before { content: ''; position: absolute; inset: 0; z-index: -2; background: var(--rim, #4a5365); clip-path: polygon(var(--k) 0, 100% 0, 100% calc(100% - var(--k)), calc(100% - var(--k)) 100%, 0 100%, 0 var(--k)); }
-.sheet::after, .box::after, .mi::after, .lv::after, .hint::after, .toast::after, .aimbar::after, .pausebar::after, .rtip::after, .lt::after, .pill::after, .ib::after { content: ''; position: absolute; inset: var(--e, 2px); z-index: -1; background: var(--stone), linear-gradient(158deg, #313743 0 31%, #2a2f3a 31.2% 66%, #22272f 66.2%); clip-path: polygon(calc(var(--k) - 1px) 0, 100% 0, 100% calc(100% - var(--k) + 1px), calc(100% - var(--k) + 1px) 100%, 0 100%, 0 calc(var(--k) - 1px)); }
+.sheet::after, .box::after, .mi::after, .lv::after, .hint::after, .toast::after, .aimbar::after, .pausebar::after, .rtip::after, .lt::after, .pill::after, .ib::after { content: ''; position: absolute; inset: var(--e, 2px); z-index: -1; background: linear-gradient(158deg, #313743 0 31%, #2a2f3a 31.2% 66%, #22272f 66.2%); clip-path: polygon(calc(var(--k) - 1px) 0, 100% 0, 100% calc(100% - var(--k) + 1px), calc(100% - var(--k) + 1px) 100%, 0 100%, 0 calc(var(--k) - 1px)); }
 /* a gem: flat colour with light and dark faces cut into it, and a thick edge you push down */
 .btn { position: relative; isolation: isolate; --s: 13px; pointer-events: auto; display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 48px; margin-bottom: 4px; padding: 0 24px 1px; font: 700 18px var(--num); letter-spacing: .01em; color: var(--on); transition: transform .09s; }
 .btn::before { content: ''; position: absolute; inset: 0; z-index: -1; clip-path: polygon(var(--s) 0, 100% 0, calc(100% - var(--s)) 100%, 0 100%); background: linear-gradient(105deg, rgba(255, 255, 255, .44) 0 11px, rgba(255, 255, 255, .2) 11px 36px, transparent 36px), linear-gradient(285deg, rgba(0, 0, 0, var(--s1, .36)) 0 13px, rgba(0, 0, 0, var(--s2, .17)) 13px 46px, transparent 46px), linear-gradient(180deg, rgba(255, 255, 255, .17) 0 47%, rgba(0, 0, 0, .05) 47%), var(--c); }
@@ -92,7 +91,7 @@ svg.ic { display: block; flex: none; }
 .resline small { font: 400 14px var(--ui); color: var(--ink3); }
 
 /* level select: the way down */
-.levels { background: var(--stone), linear-gradient(180deg, #232732, #12151b 60%); padding: calc(10px + var(--st)) calc(14px + var(--sr)) calc(24px + var(--sb)) calc(14px + var(--sl)); }
+.levels { background: linear-gradient(180deg, #232732, #12151b 60%); padding: calc(10px + var(--st)) calc(14px + var(--sr)) calc(24px + var(--sb)) calc(14px + var(--sl)); }
 .bar { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
 .bar h2 { margin: 0; font: 700 29px var(--num); }
 .bar .sp { flex: 1; }
@@ -124,7 +123,8 @@ svg.ic { display: block; flex: none; }
 .hud { position: absolute; inset: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto 1fr auto; grid-template-areas: "top" "layers" "bar" "stage" "tray"; padding: var(--st) var(--sr) var(--sb) var(--sl); pointer-events: none; }
 .hud > .top { grid-area: top; } .hud > .layerbar { grid-area: layers; } .hud > .stagebox { grid-area: stage; } .hud > .tray { grid-area: tray; }
 .hud.sheet-open .hint { display: none; }
-.hud::before { content: ''; position: absolute; z-index: -1; left: 0; right: 0; top: 0; height: calc(var(--st) + 120px); background: linear-gradient(180deg, rgba(7, 9, 13, .82), rgba(7, 9, 13, 0)); }
+.hud::before, .hud::after { content: ''; position: absolute; z-index: -1; left: 0; right: 0; top: 0; height: calc(var(--st) + 120px); background: linear-gradient(180deg, rgba(7, 9, 13, .82), rgba(7, 9, 13, 0)); }
+.hud::after { top: auto; bottom: 0; height: calc(var(--sb) + 104px); background: linear-gradient(0deg, rgba(7, 9, 13, .78), rgba(7, 9, 13, 0)); } /* the board can come right up to the edges when you zoom in */
 .pausebar { position: relative; grid-area: bar; display: none; align-items: center; gap: 6px; margin: 2px 10px 6px; padding: 5px 7px 5px 16px; color: var(--ink2); font: 400 15px/1.25 var(--ui); pointer-events: auto; --rim: var(--gold); }
 .hud.paused .pausebar { display: flex; }
 .pausebar span { flex: 1; font-size: 14px; line-height: 1.2; } .pausebar b { display: block; font: 700 17px/1.1 var(--num); color: #fff; }
@@ -156,6 +156,8 @@ svg.ic { display: block; flex: none; }
 .lt.fan svg g { transition: transform .3s cubic-bezier(.2, 1.4, .4, 1); } .lt.fan.on svg g:first-of-type { transform: translateY(2.5px); } .lt.fan.on svg g:last-of-type { transform: translateY(-1px); }
 .lt.fan.on { --c: var(--L2); color: #062126; }
 .stagebox { position: relative; }
+/* puts the camera back: only there once you have moved it */
+.ib.whole { position: absolute; right: 10px; top: 4px; transition: opacity .18s, transform .18s, visibility 0s; } .ib.whole.off { opacity: 0; transform: scale(.8); visibility: hidden; transition: opacity .18s, transform .18s, visibility 0s .18s; }
 .tray { display: flex; align-items: flex-end; gap: 8px; padding: 6px 10px 10px; }
 .abilwrap { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .abils { display: flex; gap: 6px; align-items: flex-end; }
@@ -179,10 +181,10 @@ svg.ic { display: block; flex: none; }
 .energy .seg i::after { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: calc(var(--p, 0) * 100%); background: #2f8fb4; } .energy .seg i.on::after { width: 100%; background: #46dcff; }
 .tray .sp { flex: 1; }
 .next { pointer-events: auto; position: relative; isolation: isolate; flex: none; display: flex; align-items: center; gap: 8px; min-height: 60px; padding: 5px 15px 6px 22px; text-align: right; white-space: nowrap; --s: 13px; transition: transform .09s; }
-.next::before { content: ''; position: absolute; inset: 0; z-index: -2; background: var(--stone), linear-gradient(105deg, #57627a 0 26px, #434c5f 26px 60%, #373e4d 60%); clip-path: polygon(var(--s) 0, 100% 0, 100% 100%, 0 100%); }
+.next::before { content: ''; position: absolute; inset: 0; z-index: -2; background: linear-gradient(105deg, #57627a 0 26px, #434c5f 26px 60%, #373e4d 60%); clip-path: polygon(var(--s) 0, 100% 0, 100% 100%, 0 100%); }
 .next::after { content: ''; position: absolute; inset: 4px 0 -4px; z-index: -3; background: #171a21; clip-path: polygon(var(--s) 0, 100% 0, 100% 100%, 0 100%); }
 .next:active { transform: translateY(3px); }
-.next .fill { position: absolute; inset: 0; z-index: -1; overflow: hidden; clip-path: polygon(var(--s) 0, 100% 0, 100% 100%, 0 100%); } .next .fill i { position: absolute; inset: 0; transform-origin: 0 0; transform: scaleX(var(--p, 0)); background: linear-gradient(90deg, rgba(255, 197, 46, .12), rgba(255, 197, 46, .55)); }
+.next .fill { position: absolute; inset: 0; z-index: -1; overflow: hidden; clip-path: polygon(var(--s) 0, 100% 0, 100% 100%, 0 100%); } .next .fill i { position: absolute; inset: 0; transform-origin: 0 0; transform: scaleX(var(--p, 0)); background: linear-gradient(90deg, #6e4d0c, #a87408); }
 .next .lbl { display: flex; flex-direction: column; align-items: flex-end; }
 .next b { font: 700 20px/1.1 var(--num); }
 .next small { font: 700 14px/1.15 var(--num); color: #ffd668; }
@@ -204,3 +206,9 @@ svg.ic { display: block; flex: none; }
 .hint .pi { flex: none; width: 54px; height: 54px; margin: -8px 0 -8px -6px; }
 .aimbar { position: absolute; left: 50%; top: calc(var(--st) + 106px); transform: translateX(-50%); display: flex; gap: 12px; align-items: center; padding: 6px 7px 6px 16px; color: #fff; font: 600 16px var(--ui); pointer-events: auto; white-space: nowrap; --rim: #ff8a3d; }
 .aimbar .btn { min-height: 36px; margin-bottom: 3px; padding: 0 18px; font-size: 15px; --s: 9px; } .aimbar .btn::after { inset: 3px 0 -3px; }
+/* messages keep clear of the button that puts the camera back. --from, --to: what is taken on either side of the board */
+@media (max-width: 560px), (orientation: landscape) and (max-height: 560px) {
+  .hud { --from: var(--sl); --to: calc(var(--sr) + 54px); }
+  .hud.moved .toast, .hud.moved .aimbar { left: calc((100% + var(--from) - var(--to)) / 2); }
+  .hud.moved .toast { width: max-content; max-width: calc(100% - var(--from) - var(--to) - 16px); white-space: normal; line-height: 1.3; } .hud.moved .toast .btn { flex: none; white-space: nowrap; }
+}

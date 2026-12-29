@@ -100,9 +100,124 @@ def fits(pg, name):
         if (r.left < -1 || r.right > w + 1 || ((r.top < -1 || r.bottom > h + 1) && !el.closest('.screen, .modal'))) out.push(`${el.className || el.id}: ${[r.left, r.top, r.right, r.bottom].map(Math.round)} in ${w}x${h}`); }
       const nx = document.querySelector('.next'), box = nx && nx.getBoundingClientRect();
       for (const el of document.querySelectorAll('.sheet:not(.off) .btn, .sheet:not(.off) .ib')) { const r = el.getBoundingClientRect(), top = document.elementFromPoint((r.left + r.right) / 2, r.bottom - 4); if (top !== el) out.push(`the sheet's ${el.textContent.trim() || 'close'} button is cut off or covered`); }
+      for (const el of document.querySelectorAll('.lt .cnt, .next b, .next small, .next .prev')) { if (!el.textContent || !el.getClientRects().length) continue; const t = document.createRange(); t.selectNodeContents(el); const r = t.getBoundingClientRect(), q = el.closest('button').getBoundingClientRect(); if (r.left < q.left + 4 || r.right > q.right - 2 || r.top < q.top || r.bottom > q.bottom) out.push(`"${el.textContent}" spills out of its button`); }
       if (box) for (const el of document.querySelectorAll('.ab, .energy')) { const r = el.getBoundingClientRect(); if (r.right > box.left + 1 && r.left < box.right - 1 && r.bottom > box.top + 1 && r.top < box.bottom - 1) out.push(`${el.className} is under the wave button`); }
       return out; }""")
     check(f"{name}: everything fits", not bad, "; ".join(bad))
+
+
+def fingers(pg, frm, to, steps=10, hold=120, end="pointerup"):
+    """Put one or two fingers down, move them, let go. Playwright can't pinch, so this sends what a phone would send."""
+    pg.evaluate("""async ([frm, to, steps, hold, end]) => { const cv = LF.R.cv, wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const send = (type, i, x, y) => cv.dispatchEvent(new PointerEvent(type, { pointerId: 900 + i, pointerType: 'touch', isPrimary: !i, clientX: x, clientY: y, button: type === 'pointermove' ? -1 : 0, buttons: type === 'pointerup' ? 0 : 1, bubbles: true, cancelable: true }));
+      frm.forEach((p, i) => send('pointerdown', i, ...p));
+      for (let k = 1; k <= steps; k++) { frm.forEach((p, i) => send('pointermove', i, p[0] + ((to[i][0] - p[0]) * k) / steps, p[1] + ((to[i][1] - p[1]) * k) / steps)); await wait(16); }
+      await wait(hold); to.forEach((p, i) => send(end, i, ...p)); }""", [frm, to, steps, hold, end])
+
+
+def under(pg, x, y):
+    return pg.evaluate("([x, y]) => { const p = LF.R.pick(x, y); return p && [p.layer, p.fx, p.fy]; }", [x, y])
+
+
+def same_place(a, b, far):
+    return bool(a and b and a[0] == b[0] and abs(a[1] - b[1]) < far and abs(a[2] - b[2]) < far)
+
+
+RIG = "(() => { const r = LF.R.rig, q = r.at[r.m], b = document.querySelector('#bWhole'); return { k: +q.k.toFixed(3), x: +q.x.toFixed(2), y: +q.y.toFixed(2), moved: r.moved(), button: !b.classList.contains('off'), sel: LF.App.sel && [LF.App.sel.layer, LF.App.sel.x, LF.App.sel.y] }; })()"
+SHOWN = """() => { const g = LF.App.game, R = LF.R, a = R.area; let out = 0, n = 0; for (const c of g.layers[R.view.hand].cells.values()) { const p = R.tileScreen(R.view.hand, c.x, c.y); n++; if (p[0] < a.x || p[0] > a.x + a.w || p[1] < a.y || p[1] > a.y + a.h) out++; } return [n, out]; }"""
+
+
+def settle(pg):
+    pg.wait_for_function("LF.R.still()")
+    pg.evaluate("LF.UI.tick(1)")
+
+
+def whole_button(pg, name, must=True):
+    """The button that puts the camera back: there when you need it, with nothing on top of it or underneath."""
+    settle(pg)
+    pg.wait_for_timeout(260)
+    bad = pg.evaluate("""(must) => { const b = document.querySelector('#bWhole'), r = b.getBoundingClientRect(), seen = (q) => getComputedStyle(q).visibility !== 'hidden'; if (!seen(b)) return must ? ['it is missing'] : [];
+      const out = [], e = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2); if (!e || !e.closest('#bWhole')) out.push('something covers it');
+      if (r.left < 0 || r.right > innerWidth || r.top < 0 || r.bottom > innerHeight) out.push('it is off the screen');
+      for (const q of document.querySelectorAll('.top > *:not(.sp), .lt, .ab, .energy, .next, .sheet:not(.off), .hint:not(.hidden), .pausebar, .aimbar:not(.hidden), .toast:not(.off)')) { const s = q.getBoundingClientRect(); if (s.width && seen(q) && s.left < r.right && s.right > r.left && s.top < r.bottom && s.bottom > r.top) out.push('it overlaps ' + (q.id || q.className)); }
+      return out; }""", must)
+    check(f"{name}: the button that puts the camera back is in the clear", not bad, "; ".join(bad))
+
+
+def camera(pg, name):
+    """Zooming and moving on whichever board is drawing. Expects a level with a few towers, looking straight at layer 1."""
+    ax, ay, aw, ah = pg.evaluate("(() => { const a = LF.R.area; return [a.x, a.y, a.w, a.h]; })()")
+    cx, cy = ax + aw * 0.4, ay + ah * 0.45
+    settle(pg)
+    check(f"{name}: starts with the whole board in view", pg.evaluate(SHOWN)[1] == 0 and pg.evaluate(RIG)["button"] is False, str(pg.evaluate(RIG)))
+    a = under(pg, cx, cy)
+    fingers(pg, [(cx - 25, cy), (cx + 25, cy)], [(cx - 70, cy), (cx + 70, cy)])
+    settle(pg)
+    r, b = pg.evaluate(RIG), under(pg, cx, cy)
+    check(f"{name}: a pinch zooms in", r["k"] > 2, str(r))
+    check(f"{name}: and keeps the same spot under your fingers", same_place(a, b, 0.12), f"{a} -> {b}")
+    check(f"{name}: a pinch picks nothing", r["sel"] is None, str(r))
+    a = under(pg, cx + 60, cy + 60)
+    fingers(pg, [(cx + 60, cy + 60)], [(cx - 20, cy - 60)])
+    settle(pg)
+    r, b = pg.evaluate(RIG), under(pg, cx - 20, cy - 60)
+    check(f"{name}: a drag moves the board with your finger", same_place(a, b, 0.3), f"{a} -> {b}")
+    check(f"{name}: a drag picks nothing", r["sel"] is None, str(r))
+    fingers(pg, [(cx - 30, cy), (cx + 30, cy)], [(cx - 30, cy), (cx + 30, cy)], steps=1, hold=30)
+    check(f"{name}: a tap with two fingers picks nothing", pg.evaluate(RIG)["sel"] is None)
+    settle(pg)
+    t = pg.evaluate("""() => { const g = LF.App.game, R = LF.R, a = R.area; let best = null, bd = 1e9; for (const c of g.layers[R.view.hand].cells.values()) { if (c.kind !== 'plat' || g.towerAt(R.view.hand, c.x, c.y)) continue; const p = R.tileScreen(R.view.hand, c.x, c.y), d = Math.hypot(p[0] - a.x - a.w / 2, p[1] - a.y - a.h / 2); if (d < bd) { bd = d; best = [R.view.hand, c.x, c.y]; } } return best; }""")
+    tap_tile(pg, *t, wait=450)
+    check(f"{name}: a tap while zoomed in picks the right tile", pg.evaluate(RIG)["sel"] == t, f"{t} {pg.evaluate(RIG)}")
+    settle(pg)
+    clear = pg.evaluate("([l, x, y]) => { const p = LF.R.tileScreen(l, x, y), s = document.querySelector('#sheet').getBoundingClientRect(); return p[1] < s.top || p[0] < s.left; }", t)
+    check(f"{name}: and the panel doesn't cover it", clear)
+    tap_sel(pg, "[data-a=close]")
+    fingers(pg, [(cx, cy)], [(cx + 60, cy + 40)], hold=0, end="pointercancel")
+    settle(pg)
+    check(f"{name}: a finger the phone takes away does no harm", pg.evaluate("LF.R.rig.grip === null && LF.App.sel === null"))
+    for dx, dy in ((240, 300), (-260, -340)):
+        for _ in range(5):
+            fingers(pg, [(cx - dx / 2, cy - dy / 2)], [(cx + dx / 2, cy + dy / 2)], steps=4, hold=0)
+        settle(pg)
+        check(f"{name}: you can't lose the board", pg.evaluate("(() => { const r = LF.R.rig, g = LF.App.game, p = LF.R.pick(...r.mid()); return r.over(0, r.at[0]).every((v) => Math.abs(v) < 0.01) && !!p && p.fx > -0.5 && p.fy > -0.5 && p.fx < g.W + 0.5 && p.fy < g.H + 0.5; })()"), str(pg.evaluate(RIG)))
+    whole_button(pg, name)
+    tap_sel(pg, "#bWhole", 200)
+    settle(pg)
+    r = pg.evaluate(RIG)
+    check(f"{name}: one tap shows the whole board again", pg.evaluate(SHOWN)[1] == 0 and not r["moved"] and not r["button"], str(r))
+    # far too close, then all the way out
+    fingers(pg, [(cx - 12, cy), (cx + 12, cy)], [(cx - 140, cy), (cx + 140, cy)])
+    settle(pg)
+    check(f"{name}: zoom has a limit", pg.evaluate("LF.R.rig.at[0].k <= LF.R.rig.near(0) + 0.001"), str(pg.evaluate(RIG)))
+    for _ in range(3):
+        fingers(pg, [(cx - 130, cy), (cx + 130, cy)], [(cx - 25, cy), (cx + 25, cy)])
+    settle(pg)
+    r = pg.evaluate(RIG)
+    check(f"{name}: pinched all the way out, everything is in view", pg.evaluate(SHOWN)[1] == 0 and 0.59 < r["k"] <= 1 and r["x"] == r["y"] == 0, str(r))
+    pg.evaluate("LF.R.rig.reset()")
+    settle(pg)
+    # a mouse and a keyboard
+    a = under(pg, cx, cy)
+    pg.evaluate("([x, y]) => { for (let i = 0; i < 4; i++) LF.R.cv.dispatchEvent(new WheelEvent('wheel', { clientX: x, clientY: y, deltaY: -100, bubbles: true, cancelable: true })); }", [cx, cy])
+    settle(pg)
+    r, b = pg.evaluate(RIG), under(pg, cx, cy)
+    check(f"{name}: the mouse wheel zooms in on the pointer", r["k"] > 1.6 and same_place(a, b, 0.12), f"{r} {a} -> {b}")
+    pg.keyboard.press("0")
+    settle(pg)
+    check(f"{name}: 0 shows it all", pg.evaluate(RIG)["moved"] is False)
+    pg.keyboard.press("+")
+    pg.keyboard.press("+")
+    pg.keyboard.press("ArrowRight")
+    settle(pg)
+    r = pg.evaluate(RIG)
+    check(f"{name}: + zooms and arrows move", r["k"] > 1.4 and r["x"] > 0.3, str(r))
+    pg.keyboard.press("-")
+    pg.keyboard.press("-")
+    settle(pg)
+    check(f"{name}: - goes back out", pg.evaluate(RIG)["k"] == 1, str(pg.evaluate(RIG)))
+    pg.keyboard.press("0")
+    settle(pg)
 
 
 def whole_menu(pg, tag, inset=None):
@@ -246,6 +361,16 @@ with sync_playwright() as p:
     tap_sel(pg, ".rplay", 900)
     check("research leads to the next level", pg.evaluate("LF.App.game && LF.App.game.map.id") == "1.2")
     shot(pg, "14-two-layers")
+    check("the zoom tip came up during the first level", pg.evaluate("!!LF.Save.data.hints.view"))
+    pg.evaluate("() => { delete LF.Save.data.hints.view; delete LF.Save.data.hints.layers; LF.UI.startLevel('1.2', false); }")
+    pg.wait_for_timeout(400)
+    check("someone who skips that level gets it here", pg.evaluate("LF.App.hints.map((h) => h.key)") == ["layers", "view"], str(pg.evaluate("LF.App.hints.map((h) => h.key)")))
+    tap_sel(pg, "[data-a=hintx]")
+    check("the tip says how to zoom", "zoom" in pg.locator("#hint").inner_text(), pg.locator("#hint").inner_text())
+    fits(pg, "zoom tip")
+    shot(pg, "14-zoom-tip")
+    fingers(pg, [(150, 400), (210, 400)], [(100, 400), (260, 400)])
+    check("zooming puts the tip away for good", pg.evaluate("LF.App.hints.length === 0 && !!LF.Save.data.hints.view"))
 
     # ---- three layers with everything unlocked ----
     pg.evaluate("""() => { const d = LF.Save.data; for (const n of LF.RESEARCH) d.research[n.id] = Math.ceil(n.max / 2); for (const m of LF.CAMPAIGN) d.levels[m.id] = { stars: 3, best: 20 }; d.res = { jade: 5000, cobalt: 3000, amethyst: 1500 };
@@ -279,6 +404,41 @@ with sync_playwright() as p:
     shot(pg, "18-drill-road")
     fits(pg, "drill card")
     tap_sel(pg, "[data-a=close]")
+
+    # ---- zoom and move ----
+    pg.evaluate("LF.App.paused = true")
+    camera(pg, "3D board")
+    grain = pg.evaluate("""() => { const g = LF.App.game, R = LF.R, cv = R.cv, l = R.view.hand, d = cv.width / cv.getBoundingClientRect().width; R.frame(0);
+      const x = document.createElement('canvas').getContext('2d', { willReadFrequently: true }); x.canvas.width = cv.width; x.canvas.height = cv.height; x.drawImage(cv, 0, 0);
+      const n = Math.round(R.tileSize() * d * 0.3), all = [];
+      for (const c of g.layers[l].cells.values()) { if (c.kind !== 'plat' || g.towerAt(l, c.x, c.y)) continue; const p = R.tileScreen(l, c.x, c.y), q = x.getImageData(Math.round(p[0] * d - n / 2), Math.round(p[1] * d - n / 2), n, n).data; let s = 0; for (let j = 0; j < n; j++) for (let i = 0; i < n - 1; i++) { const a = (j * n + i) * 4; s += Math.abs(q[a] - q[a + 4]) + Math.abs(q[a + 1] - q[a + 5]) + Math.abs(q[a + 2] - q[a + 6]); } all.push(s / (3 * n * (n - 1))); }
+      all.sort((a, b) => a - b); return +all[all.length >> 1].toFixed(3); }""")
+    check("the stone is clean: no grain or dust on it", grain < 1.1, str(grain))  # 1.1 had 2.0
+    pg.evaluate("LF.App.paused = false")
+    tap_sel(pg, "#bFan", 500)
+    settle(pg)
+    fx, fy = pg.evaluate("LF.R.proj(LF.R.cam(), 5.5, 11.5, 1).slice(0, 2)")
+    a = under(pg, fx, fy)
+    fingers(pg, [(fx - 25, fy), (fx + 25, fy)], [(fx - 80, fy), (fx + 80, fy)])
+    settle(pg)
+    r, b = pg.evaluate(RIG), under(pg, fx, fy)
+    check("Fan: a pinch zooms in on the same spot", r["k"] > 2 and same_place(a, b, 0.15), f"{r} {a} -> {b}")
+    fingers(pg, [(fx, fy)], [(fx - 40, fy - 100)])
+    settle(pg)
+    check("Fan: a drag moves it", abs(pg.evaluate(RIG)["y"] - r["y"]) > 0.3 and pg.evaluate("LF.R.view.target") == 1, str(pg.evaluate(RIG)))
+    shot(pg, "18-fan-zoomed")
+    c = under(pg, fx - 40, fy - 100)
+    check("Fan: what you dragged is still under your finger", same_place(a, c, 0.4), f"{a} -> {c}")
+    tap(pg, fx - 40, fy - 100, 500)
+    settle(pg)
+    r = pg.evaluate("[LF.R.view.hand, LF.R.view.target]")
+    check("Fan: a tap while zoomed in opens the layer you tapped", c and r == [c[0], 0], f"{c} {r}")
+    tap_sel(pg, "#bFan", 500)
+    settle(pg)
+    check("Fan opens with every layer in view again", pg.evaluate(RIG)["moved"] is False)
+    tap_sel(pg, "[data-a=layer][data-l='0']", 400)
+    pg.evaluate("LF.R.rig.reset()")
+    settle(pg)
 
     # ---- landscape ----
     # resizing wipes the canvas, so it has to be drawn again before the browser gets to show it
@@ -329,6 +489,19 @@ with sync_playwright() as p:
         pg.evaluate("document.querySelector('.pausebar [data-a=resumeplay]').click(); LF.App.speed = 1")
         pg.wait_for_timeout(200)
         fits(pg, f"{tag} level")
+        pg.evaluate("() => { const g = LF.App.game; g.countOn = (i) => [104, 87, 23][i]; g.incoming = (i) => [0, 12, 9][i]; LF.UI.tick(1); }")
+        fits(pg, f"{tag} crowded layers")
+        pg.evaluate("() => { const g = LF.App.game; delete g.countOn; delete g.incoming; g.energy = 5; LF.R.rig.zoom(...LF.R.rig.mid(), 2); LF.UI.toast('Shaft: anything that gets here drops to layer 2', null, 9000); LF.UI.tick(1); }")
+        whole_button(pg, f"{tag}, with a message")
+        fits(pg, f"{tag} zoomed in")
+        if tag in ("tiny", "se-land", "tablet", "desktop"):
+            shot(pg, f"size-{tag}-zoomed")
+        pg.evaluate("document.querySelector('#bPause').click()")
+        whole_button(pg, f"{tag}, paused")
+        pg.evaluate("document.querySelector('.pausebar [data-a=resumeplay]').click(); document.querySelector('.ab[data-n=strike]').click()")
+        whole_button(pg, f"{tag}, aiming", must=False)
+        pg.evaluate("document.querySelector('[data-a=aimcancel]').click(); document.querySelector('#toast').classList.add('off'); LF.R.rig.reset()")
+        settle(pg)
         tile = pg.evaluate("LF.R.tileSize()")
         reach = tile + 2 * min(0.35 * tile, 9)  # taps on the road beside a tile count too
         check(f"{tag}: tiles are big enough to tap", tile >= 20 and reach >= 34, f"{tile:.0f}px, {reach:.0f}px with the forgiving edge")
@@ -396,6 +569,9 @@ with sync_playwright() as p:
     tap_sel(q, "#bUp", 200)
     check("no WebGL2: upgrades", q.evaluate("LF.App.game.towerAt(0, 6, 4).lv") == 2)
     shot(q, "26-no-3d")
+    tap_sel(q, "[data-a=close]")
+    q.evaluate("LF.App.paused = true")
+    camera(q, "plain board")
     q.evaluate("LF.App.game = null; LF.ResearchView.open()")
     q.wait_for_timeout(300)
     q.evaluate("LF.ResearchView.onClick('rtip', { dataset: { id: 'drill' } })")
@@ -417,14 +593,51 @@ with sync_playwright() as p:
         q.evaluate("window.__x.restoreContext()")
         q.wait_for_timeout(900)
         check("chip back: 3D again", q.evaluate("LF.R instanceof LF.Renderer && !LF.R.S.lost"))
-        q.evaluate("LF.App.game.lives = 77; window.__x.loseContext()")
+        q.evaluate("LF.App.game.lives = 77; LF.R.rig.zoom(...LF.R.rig.mid(), 2)")
+        settle(q)
+        a = under(q, 195, 420)
+        q.evaluate("window.__x.loseContext()")
         q.wait_for_timeout(5600)
         check("chip gone for good: the plain board takes over, same level", q.evaluate("LF.R instanceof LF.Renderer2D && LF.R.game === LF.App.game && LF.App.game.lives > 20"))
+        b = under(q, 195, 420)
+        check("and you are still looking at the same place", same_place(a, b, 0.6) and q.evaluate("LF.R.rig.at[0].k") == 2, f"{a} -> {b}")
         tap_tile(q, 0, 6, 6, 500)
         check("and taps still work", q.evaluate("LF.App.sel && LF.App.sel.tower && LF.App.sel.tower.type") == "frost")
         shot(q, "27-chip-gone")
     else:
         print("  (this browser can't fake losing the graphics chip)")
+    c2.close()
+    c2 = browser.new_context(**phone)
+    q = c2.new_page()
+    watch(q)
+    q.goto(URL)
+    q.wait_for_timeout(1500)
+    q.evaluate(UNLOCK)
+    q.evaluate(FILL)
+    if q.evaluate("!!LF.R.S"):
+        REFUSE = "() => { const S = LF.R.S, gl = S.gl; gl.checkFramebufferStatus = () => gl.FRAMEBUFFER_UNSUPPORTED; S.dropTargets(); }"
+        q.evaluate(REFUSE)
+        q.wait_for_timeout(300)
+        q.evaluate("() => { delete LF.R.S.gl.checkFramebufferStatus; }")
+        q.wait_for_function("LF.R.S.targets && LF.R.S.targets.mips.length > 1")
+        check("the chip stumbles for a moment: the picture comes back", q.evaluate("LF.R instanceof LF.Renderer && !LF.R.S.lost && LF.R.S.fails === 0"))
+        q.evaluate(REFUSE)
+        q.wait_for_function("LF.Renderer2D && LF.R instanceof LF.Renderer2D")
+        check("the chip can't draw it at all: the plain board takes over", q.evaluate("LF.R.game === LF.App.game"))
+    c2.close()
+
+    # ---- a style file is lost twice, and the browser only says so once the page is ready (iPhones do that) ----
+    c2 = browser.new_context(**phone, service_workers="block")
+    q = c2.new_page()
+    q.add_init_script("addEventListener('error', (e) => { const t = e.target; if (t.tagName === 'LINK' && !t.late) { t.late = true; e.stopImmediatePropagation(); setTimeout(() => t.dispatchEvent(new Event('error')), 700); } }, true)")
+    q.route("**/css/game.css*", lambda r: r.abort())
+    q.goto(URL)
+    q.wait_for_selector(".boot.failed")
+    check("a style file never comes: it asks, and doesn't start without it", q.locator(".boot button").count() == 1 and not q.evaluate("!!LF.App.demo"))
+    q.unroute("**/css/game.css*")
+    q.evaluate("document.querySelector('.boot button').click()")
+    q.wait_for_function("window.LF && LF.App && LF.App.demo")
+    check("and Try again works", q.evaluate("!document.getElementById('boot') && !!document.querySelector('.menu')"))
     c2.close()
 
     # ---- offline: the server really goes away ----

@@ -3,7 +3,7 @@
    render2d.js answers the same calls for browsers without WebGL2. */
 (function (LF) {
   'use strict';
-  const Q = LF.Q, TAU = Math.PI * 2, PLAT = LF.PLAT, rgb = LF.rgb, WHITE = [1, 1, 1], SMOKE = [0.05, 0.05, 0.058];
+  const Q = LF.Q, TAU = Math.PI * 2, PLAT = LF.PLAT, rgb = LF.rgb, WHITE = [1, 1, 1], STAR = [0.7, 0.6, 0.04], CORE = [1.7, 1.65, 1.35];
   const FLAT = { tilt: 0.4, yaw: 0, dist: 30 }, FAN = { tilt: 0.95, yaw: -0.6, dist: 46 };
   const DEEP = 7; // tiles down to the next layer while you look straight at one
   const lerp = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), fract = (v) => v - Math.floor(v);
@@ -11,11 +11,10 @@
   const mix3 = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
   const turnTo = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
   const rnd = (a, b) => a + Math.random() * (b - a);
+  /* how a fireball cools, from start to end */
+  const HEAT = ['#ffa012', '#ff6a0a', '#f7430a', '#cf2a08', '#8a1806'].map(rgb), heat = (p) => { const q = clamp(p, 0, 0.999) * (HEAT.length - 1), i = Math.floor(q); return mix3(HEAT[i], HEAT[i + 1], q - i); };
   const C = { ice: rgb('#7fdcff'), mist: rgb('#3f9fe8'), fire: rgb('#ff6a18'), hot: rgb('#ffcf87'), gold: rgb('#ffc531'), red: rgb('#ff2a44'), violet: rgb('#9a62ff'), teal: rgb('#1fe0c2'), green: rgb('#4fe06a'), bolt: rgb('#a98bff'), cyan: rgb('#57e6f5'), line: rgb('#dfe6f2') };
-  /* what is spilled along the roads: three colours for each board */
-  const STAINS = [['#6f9a2a', '#b5622a', '#c98f2c'], ['#1f9a8f', '#2c6fc0', '#4fa03a'], ['#7a3fc0', '#b83f8a', '#3f58c0'], ['#b8482c', '#94305c', '#cf8a2a'], ['#2f9a5c', '#97b82a', '#2c90a4'], ['#4a55d0', '#2fa4b8', '#9a4fd0']].map((s) => s.map(rgb));
   const AIR = ['#5b6f9e', '#1fb6c4', '#9a5cff', '#ff6a9e'].map(rgb); // the dark around the boards, by depth
-  const STAIN_OF = [[0, 3, 4], [1, 5, 4], [2, 5, 3]];
   const GUNS = { flak: 0.2 }; // guns that sit to the side, fired in turn
   const boards = new Map(); // the last few stone boards, so starting a level again is instant
 
@@ -28,8 +27,8 @@
       this.area = { x: 0, y: 0, w: 1, h: 1 }; this.fit = null; this.box = null;
       this.view = { t: 0, target: 0, hand: 0, sway: 0, dur: 0 };
       this.depth = 0; this.dive = null; // which layer the camera is at, and how it gets to the next one
-      this.focus = { x: 0, y: 0, tx: 0, ty: 0 };
-      this.fx = []; this.bits = []; this.marks = [];
+      this.focus = { x: 0, y: 0, tx: 0, ty: 0 }; this.rig = new LF.Rig(this);
+      this.fx = []; this.bits = [];
       this.game = null; this.time = 0; this.clock = 0; this.dt = 0;
       this.sel = null; this.preview = null; this.targeting = null;
       this.reduced = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -62,11 +61,11 @@
       this.computeFit();
     }
     setGame(g, keepView) {
-      this.game = g; this.fx = []; this.bits = []; this.marks = []; this.wash[3] = 0; this.shake = this.split = this.hurt = 0;
+      this.game = g; this.fx = []; this.bits = []; this.wash[3] = 0; this.shake = this.split = this.hurt = 0;
       this.sel = null; this.preview = null; this.targeting = null; this.dive = null;
       this.focus.x = this.focus.y = this.focus.tx = this.focus.ty = 0;
       if (!g) { this.fit = this.box = null; return; }
-      if (!keepView) { this.view.hand = 0; this.view.t = this.view.target = 0; this.view.dur = 0; }
+      if (!keepView) { this.view.hand = 0; this.view.t = this.view.target = 0; this.view.dur = 0; this.rig.clear(); }
       this.depth = this.view.hand;
       const b = (this.box = { x0: 1e9, y0: 1e9, x1: -1e9, y1: -1e9 });
       for (const L of g.layers) for (const c of L.cells.values()) { b.x0 = Math.min(b.x0, c.x); b.y0 = Math.min(b.y0, c.y); b.x1 = Math.max(b.x1, c.x + 1); b.y1 = Math.max(b.y1, c.y + 1); }
@@ -83,8 +82,7 @@
       if (boards.size > 3) { const [old, gone] = boards.entries().next().value; boards.delete(old); for (const m of gone) this.S.free(m); }
       this.stone = set;
       this.spots = g.layers.map((L) => { const at = (k) => [...L.cells.values()].filter((c) => c.kind === k); return { deps: at('dep'), gates: at('spawn') }; });
-      this.stain = g.layers.map((L, i) => STAINS[STAIN_OF[i % 3][seed % 3]]);
-      this.motes = Array.from({ length: 46 }, (_, i) => { const r = LF.rng(i * 31 + 7); r(); return [r(), r(), r(), 0.4 + r() * 0.9, r() * TAU]; });
+      this.flakes = Array.from({ length: 46 }, (_, i) => { const r = LF.rng(i * 31 + 7); r(); return [r(), r(), r(), 0.4 + r() * 0.9, r() * TAU]; });
     }
 
     /* ---------- camera ---------- */
@@ -102,28 +100,35 @@
       let gap = 4.4;
       if (n > 1) { const o = frame(FAN, this.view.sway, 1, 0), s = (a.w * 0.95) / (o[1] - o[0]); gap = clamp(((a.h * 0.95) / s - (o[3] - o[2])) / ((n - 1) * Math.sin(FAN.tilt)), 4.4, 7.6); }
       const K = frame(FAN, this.view.sway, n, gap), sStack = Math.min(a.w / (K[1] - K[0]), a.h / (K[3] - K[2])) * 0.95, mx = a.x + a.w / 2, my = a.y + a.h / 2;
-      this.fit = { sFlat, cxF: mx - ((F[0] + F[1]) / 2) * sFlat, cyF: my - ((F[2] + F[3]) / 2) * sFlat, sStack, cxS: mx - ((K[0] + K[1]) / 2) * sStack, cyS: my - ((K[2] + K[3]) / 2) * sStack, gap };
+      this.fit = { sFlat, cxF: mx - ((F[0] + F[1]) / 2) * sFlat, cyF: my - ((F[2] + F[3]) / 2) * sFlat, sStack, cxS: mx - ((K[0] + K[1]) / 2) * sStack, cyS: my - ((K[2] + K[3]) / 2) * sStack, stack: [K[0], K[2], K[1], K[3]], gap };
+      this.rig.fix();
     }
-    eye(e, depth, dx, dy, sway) {
-      const f = this.fit, b = this.box, gap = lerp(DEEP, f.gap, e), falling = this.dive ? 1 + 0.16 * Math.sin(Math.PI * this.dive.t) * (1 - e) : 1;
-      const c = LF.camera({ tx: (b.x0 + b.x1) / 2, ty: (b.y0 + b.y1) / 2, tz: -lerp(depth, (this.game.nL - 1) / 2, e) * gap, yaw: FAN.yaw * e + sway, tilt: lerp(FLAT.tilt, FAN.tilt, e), s: lerp(f.sFlat, f.sStack, e) * falling, dist: lerp(FLAT.dist, FAN.dist, e), cx: lerp(f.cxF, f.cxS, e) + dx, cy: lerp(f.cyF, f.cyS, e) + dy, vw: this.vw, vh: this.vh });
-      c.gap = gap; c.e = e;
+    /* e: 0 looks straight at a layer, 1 is the Fan. at: where the rig is for each. Over a layer the camera itself moves, so the
+       layers below slide by more slowly; the Fan slides as one picture. push: a little closer while it dives down a shaft */
+    eye(e, depth, at, dx = 0, dy = 0, sway = 0, push = 1) {
+      const f = this.fit, b = this.box, [F, K] = at, [mx, my] = this.rig.mid(), gap = lerp(DEEP, f.gap, e);
+      const c = LF.camera({ tx: (b.x0 + b.x1) / 2 + F.x * (1 - e), ty: (b.y0 + b.y1) / 2 + F.y * (1 - e), tz: -lerp(depth, (this.game.nL - 1) / 2, e) * gap, yaw: FAN.yaw * e + sway, tilt: lerp(FLAT.tilt, FAN.tilt, e), s: lerp(f.sFlat * F.k, f.sStack * K.k, e) * push, dist: lerp(FLAT.dist, FAN.dist, e),
+        cx: lerp(f.cxF, mx + (f.cxS - mx - K.x * f.sStack) * K.k, e) + dx, cy: lerp(f.cyF, my + (f.cyS - my - K.y * f.sStack) * K.k, e) + dy, vw: this.vw, vh: this.vh });
+      c.gap = gap; c.e = e; c.k = lerp(F.k, K.k, e);
       return c;
     }
-    cam(dx, dy) { const v = this.view, e = this.reduced ? (v.t >= 0.5 ? 1 : 0) : ease(v.t); return this.eye(e, this.depth, this.focus.x * (1 - e) + (dx || 0), this.focus.y * (1 - e) + (dy || 0), v.sway * e); }
+    cam(dx, dy) { const v = this.view, e = this.reduced ? (v.t >= 0.5 ? 1 : 0) : ease(v.t); return this.eye(e, this.depth, this.rig.at, this.focus.x * (1 - e) + (dx || 0), this.focus.y * (1 - e) + (dy || 0), v.sway * e, this.dive ? 1 + 0.16 * Math.sin(Math.PI * this.dive.t) * (1 - e) : 1); }
+    /* for the rig: the tile under a point on the screen, and the edges of what there is to look at */
+    under(q, sx, sy) { return this.eye(0, 0, [q, q]).hit(sx, sy, PLAT); }
+    room(m) { const b = this.box; return m ? this.fit.stack : [b.x0 + 0.5, b.y0 + 0.5, b.x1 - 0.5, b.y1 - 0.5]; }
     proj(c, x, y, li, dz) { return c.proj(x, y, -li * c.gap + (dz || 0)); }
     tileScreen(li, x, y) { const p = this.proj(this.cam(), x + 0.5, y + 0.5, li, PLAT); return [p[0], p[1]]; }
     tileSize() { return this.cam().s; }
     /* where a tile sits when you look straight at its layer, before the board slides out of a sheet's way */
-    spot(li, x, y) { const d = this.dive; this.dive = null; const p = this.eye(0, li, 0, 0, 0).proj(x + 0.5, y + 0.5, -li * DEEP + PLAT); this.dive = d; return [p[0], p[1]]; }
+    spot(li, x, y) { const p = this.eye(0, li, this.rig.to).proj(x + 0.5, y + 0.5, -li * DEEP + PLAT); return [p[0], p[1]]; }
     /* the part of the screen a layer's board takes up when you look straight at it: [left, top, right, bottom] */
     edges(li) {
-      const d = this.dive, r = [1e9, 1e9, -1e9, -1e9]; this.dive = null; const c = this.eye(0, li, 0, 0, 0); this.dive = d;
+      const r = [1e9, 1e9, -1e9, -1e9], c = this.eye(0, li, this.rig.to);
       for (const q of this.game.layers[li].cells.values()) for (const x of [q.x, q.x + 1]) for (const y of [q.y, q.y + 1]) { const p = c.proj(x, y, -li * DEEP + PLAT); r[0] = Math.min(r[0], p[0]); r[1] = Math.min(r[1], p[1]); r[2] = Math.max(r[2], p[0]); r[3] = Math.max(r[3], p[1]); }
       return r;
     }
     /* has the camera stopped? */
-    still() { const f = this.focus, v = this.view; return !this.dive && v.t === v.target && Math.hypot(f.x - f.tx, f.y - f.ty) < 1; }
+    still() { const f = this.focus, v = this.view; return !this.dive && v.t === v.target && Math.hypot(f.x - f.tx, f.y - f.ty) < 1 && this.rig.still(); }
     pick(sx, sy) {
       const g = this.game;
       if (!g || !this.fit) return null;
@@ -146,8 +151,8 @@
       }
     }
     embers(n, li, x, y, z, col, v) { this.burst(n, li, x, y, z, col, { ember: true, v: v || 3.4, up: 3.2, d: 0.42 }); }
-    mark(li, x, y, r, col, a, d) { if (this.marks.length > 48) this.marks.shift(); this.marks.push({ li, x, y, r, c: col, a, t: 0, d, s: Math.random() }); }
     jolt(k) { if (this.shakeOn && !this.reduced) this.shake = Math.min(1, this.shake + k); }
+    /* light up the edge of the screen for a moment */
     tint(col, a) { this.wash = [col[0], col[1], col[2], Math.max(this.wash[3], a)]; }
     gun(t) { let q = this.guns.get(t); if (!q) this.guns.set(t, (q = { aim: t.aim, kick: 0, plunge: 0, born: 9, up: null, side: 1, land: 9 })); return q; }
     muzzle(t, q) { const m = LF.MUZZLE[t.type], s = (GUNS[t.type] || 0) * q.side, ca = Math.cos(t.aim), sa = Math.sin(t.aim); return [t.x + 0.5 + ca * m[0] - sa * s, t.y + 0.5 + sa * m[0] + ca * s, PLAT + m[1]]; }
@@ -161,20 +166,19 @@
       if (v.t !== v.target) { const dur = v.dur || (v.target > v.t ? 0.5 : 0.42); v.t = v.target > v.t ? Math.min(v.target, v.t + dt / dur) : Math.max(v.target, v.t - dt / dur); if (v.t === v.target) v.dur = 0; }
       this.sink(dt);
       const k = Math.min(1, dt * 9), F = this.focus;
-      F.x += (F.tx - F.x) * k; F.y += (F.ty - F.y) * k;
+      F.x += (F.tx - F.x) * k; F.y += (F.ty - F.y) * k; this.rig.tick(dt);
       if (!g || !this.fit) { S.begin(LF.camera({ tx: 0, ty: 0, tz: 0, yaw: 0, tilt: 0, s: 40, dist: 30, cx: this.vw / 2, cy: this.vh / 2, vw: this.vw, vh: this.vh }), { t: this.time, tint: [0.1, 0.2, 0.4], glow: 0.02, tile: 60 * this.dpr }); S.render(); return; }
-      this.shake = Math.max(0, this.shake - dt * 1.7); this.split = Math.max(0, this.split - dt * 0.02); this.wash[3] = Math.max(0, this.wash[3] - dt * 0.9); this.hurt = Math.max(0, this.hurt - dt * 1.6);
+      this.shake = Math.max(0, this.shake - dt * 1.7); this.split = Math.max(0, this.split - dt * 0.02); this.wash[3] = Math.max(0, this.wash[3] - dt * 1.6); this.hurt = Math.max(0, this.hurt - dt * 1.6);
       const j = this.shake * this.shake * 9, c = (this.c = this.cam(rnd(-j, j), rnd(-j, j))), e = c.e, d = this.dpr;
       const li0 = clamp(Math.floor(this.depth), 0, g.nL - 1), tint = mix3(AIR[li0], AIR[Math.min(g.nL - 1, li0 + 1)], clamp(this.depth - li0, 0, 1));
-      const f = this.fit, mx = this.area.x + this.area.w / 2, my = this.area.y + this.area.h / 2;
-      S.begin(c, { t: this.time, tint, glow: 0.03, mid: [mx * d, my * d], tile: Math.max(f.sFlat, 24) * d, bloom: 0.62, vig: 0.28, split: this.split, wash: this.wash });
+      // the dark behind it all is far away, so it hardly moves
+      const f = this.fit, [mx, my] = this.rig.mid(), [P, K] = this.rig.at, far = (u) => lerp(P[u] * f.sFlat * P.k, K[u] * f.sStack * K.k, e) * 0.12;
+      S.begin(c, { t: this.time, tint, glow: 0.03, mid: [(mx - far('x')) * d, (my - far('y')) * d], tile: Math.max(f.sFlat, 24) * d * Math.pow(c.k, 0.2), bloom: 0.62, vig: 0.28, split: this.split, wash: this.wash });
       this.bars = []; this.words = [];
       for (let i = 0; i < g.nL; i++) this.drawLayer(i, c);
       this.drawFalling(c);
       this.drawBits(dt, c);
-      this.drawMarks(dt, c);
       this.drawFx(dt, c);
-      this.drawDust(c, tint);
       this.drawChoice(c);
       this.drawWords(c);
       S.render();
@@ -193,7 +197,7 @@
     glow(x, y, z, r, c, k, a, kind, p1, p2, near) { this.S.glow(x, y, this.z + z, r, c, k * this.k, (a || 0) * this.k, kind, p1, p2, near); }
     flat(x, y, z, r, c, k, a, kind, p1, p2) { this.S.flat(x, y, this.z + z, r, c, k * this.k, (a || 0) * this.k, kind, p1, p2); }
     line(a, b, w, c, k, kind, p1, p2) { this.S.line(a[0], a[1], this.z + a[2], b[0], b[1], this.z + b[2], w, c, k * this.k, kind, p1, p2); }
-    ring(x, y, z, r, px, c, k, fill) { if (r > 0.02) this.flat(x, y, z, r, c, k, 0, 1, clamp(px / (this.c.s * r), 0.004, 0.5), fill || 0); }
+    ring(x, y, z, r, px, c, k, fill) { if (r > 0.02) this.flat(x, y, z, r, c, k, 0, 1, clamp((px * Math.sqrt(Math.max(1, this.c.k))) / (this.c.s * r), 0.004, 0.5), fill || 0); }
 
     drawLayer(i, c) {
       const g = this.game, S = this.S, G = g.layers[i], e = c.e, o = 1 - e, below = i - this.depth, T = this.clock, sp = this.spots[i];
@@ -202,7 +206,7 @@
       this.Ls[i] = null;
       if (gone > 0.985 || dim > 0.95) { this.vis[i] = 0; return; }
       const hole = G.vias[0] || G.core || { x: 5, y: 6 }, own = rgb(G.color);
-      const L = (this.Ls[i] = S.layer({ z: -i * c.gap, dim, shadow: dim < 0.5 || S.q > 1, stains: this.stain[i], seed: i * 3.1 + 1 + LF.MAPS.indexOf(g.map), iris: gone > 0.004 ? [hole.x + 0.5, hole.y + 0.5, 20 * Math.pow(gone, 1.7), 0] : null, irisC: own }));
+      const L = (this.Ls[i] = S.layer({ z: -i * c.gap, dim, shadow: dim < 0.5 || S.q > 1, iris: gone > 0.004 ? [hole.x + 0.5, hole.y + 0.5, 20 * Math.pow(gone, 1.7), 0] : null, irisC: own }));
       this.z = L.z; this.k = this.vis[i];
       L.board = this.stone[i];
       const live = this.k > 0.1;
@@ -275,16 +279,17 @@
       this.embers(9, t.layer, x, y, PLAT + 0.3, mix3(col, WHITE, 0.4), 3);
       this.jolt(0.12);
     }
-    /* cold air rolling off a Frost tower */
+    /* snow drifting off a Frost tower, over a pool of cold light */
     drawMist(t, x, y, T) {
-      const R = t.s.range, n = Math.round(7 * this.rich), busy = t.pulse > 0 ? 1 : 0.45;
-      for (let i = 0; i < n; i++) { const u = T * 0.42 + i / n + t.id * 0.13, p = fract(u), a = i * 2.4 + Math.floor(u) * 1.7 + p * 0.7, r = 0.3 + p * (R - 0.35); this.glow(x + Math.cos(a) * r, y + Math.sin(a) * r, 0.28, 0.42 + p * 0.55, C.mist, 0.5 * busy * Math.sin(Math.PI * p), 0, 3, i * 0.37, t.id * 0.21); if (i % 2) this.glow(x + Math.cos(a + 1) * r, y + Math.sin(a + 1) * r, 0.35 + p * 0.25, 0.07 + 0.05 * p, C.ice, 1.1 * busy * Math.sin(Math.PI * p), 0, 4); }
+      const R = t.s.range, n = Math.round(9 * this.rich), busy = t.pulse > 0 ? 1 : 0.5;
+      this.flat(x, y, 0.016, R * 1.05, C.mist, 0.085 * busy, 0, 0);
+      for (let i = 0; i < n; i++) { const u = T * 0.34 + i / n + t.id * 0.13, p = fract(u), a = i * 2.4 + Math.floor(u) * 1.7 + p * 0.7, r = 0.3 + p * (R - 0.35); this.glow(x + Math.cos(a) * r, y + Math.sin(a) * r, 0.35 + p * 0.25, 0.075 + 0.055 * p, C.ice, 1.25 * busy * Math.sin(Math.PI * p), 0, 4); }
     }
     drawFire(L, b) {
       const T = this.clock, a = Math.min(1, b.t), n = Math.round(6 * this.rich);
       L.light(b.x, b.y, 0.4, b.r * 2, C.fire, 2.4 * a + Math.sin(T * 23) * 0.4);
-      this.flat(b.x, b.y, 0.014, b.r * 1.05, C.fire, 0.30 * a, 0, 3, b.x, b.y);
-      for (let i = 0; i < n; i++) { const p = fract(T * 1.5 + i / n), q = i * 2.4 + b.x, r = b.r * (0.2 + 0.6 * fract(i * 0.618)); this.glow(b.x + Math.cos(q) * r, b.y + Math.sin(q) * r, 0.05 + p * 0.55, 0.26 * (1 - p * 0.55), mix3(C.hot, C.fire, p), 1.5 * a * Math.sin(Math.PI * p), 0, 3, i * 0.31, fract(T * 0.1)); }
+      this.flat(b.x, b.y, 0.014, b.r * 1.15, C.fire, 0.42 * a, 0, 0);
+      for (let i = 0; i < n; i++) { const p = fract(T * 1.5 + i / n), q = i * 2.4 + b.x, r = b.r * (0.2 + 0.6 * fract(i * 0.618)); L.put(LF.flameModel(), b.x + Math.cos(q) * r, b.y + Math.sin(q) * r, 0.02 + p * 0.12, 0.21 * a * Math.sin(Math.PI * Math.min(1, p * 1.15 + 0.06)), Q.yaw(q + T * 2), mix3(C.hot, C.fire, p)); }
     }
     drawMeteor(L, b) {
       const p = clamp(1 - b.t / 0.35, 0, 1), z = 9 * (1 - p), x = b.x + (1 - p) * 2.4, y = b.y - (1 - p) * 1.6;
@@ -298,7 +303,7 @@
       L.put(LF.shellModel(), q[0], q[1], q[2], 1.05, Q.mul(Q.yaw(Math.atan2(b.y1 - b.y0, b.x1 - b.x0)), Q.axis(0, 1, 0, p * 9)));
       this.line(w, q, 0.13, C.fire, 1.3, 2, 1.3, 4); this.glow(q[0], q[1], q[2], 0.26, C.fire, 1);
       if (b.tl === b.layer) this.flat(b.x1, b.y1, 0.02, b.r * (1.25 - 0.25 * p), C.fire, 0.28 + 0.5 * p, 0, 6, 0.035, 14);
-      if (this.rich > 0.5 && Math.random() < this.dt * 40) this.add('puff', { layer: b.layer, x: q[0], y: q[1], z: q[2], a: 0.1, b: 0.24, col: C.fire, hot: 0.25, cov: 0.34, dur: 0.5, up: 0.2 });
+      if (this.rich > 0.5 && Math.random() < this.dt * 40) this.add('puff', { layer: b.layer, x: q[0], y: q[1], z: q[2], a: 0.05, b: 0.085, col: C.fire, dur: 0.34, up: 0.1 });
     }
     drawFoe(L, w, x, y, z, s, live) {
       const T = this.clock, dt = this.dt, D = LF.ENEMIES[w.type], col = rgb(D.color);
@@ -319,7 +324,7 @@
       else if (w.type === 'boss') { h = 0.03; rot = Q.yaw(q.roll * 1.4); L.light(x, y, z + 0.8, 2.4, C.red, 2 + 0.8 * Math.sin(T * 5)); if (live) { const p = fract(T * 0.7 + ph); this.ring(x, y, z + 0.03, 0.5 + p * 0.65, 3, C.red, 1.3 * (1 - p)); this.glow(x, y, z + 0.4, 1, C.red, 0.4); } }
       if (w.state === 'hold' && !cold) { x += Math.sin(T * 34 + ph) * 0.025; y += Math.cos(T * 29 + ph) * 0.025; }
       const pop = 1 - q.land, big = s * (w.boss ? 0.92 : 1.06);
-      L.put(LF.enemyModel(w.type), x, y, z + h * s, big, rot, null, w.hitT > 0 ? 0.5 : 0, q.land > 0 ? 0.4 * q.land * Math.abs(Math.cos(pop * 8)) : 0, cold ? 1 : w.slowT > 0 ? 0.5 : 0, 0, ph);
+      L.put(LF.enemyModel(w.type), x, y, z + h * s, big, rot, null, w.hitT > 0 ? -0.6 : 0, q.land > 0 ? 0.4 * q.land * Math.abs(Math.cos(pop * 8)) : 0, cold ? 1 : w.slowT > 0 ? 0.5 : 0, 0, ph);
       if (cold) { L.put(LF.iceModel(), x, y, z + (w.air ? 0.42 : 0), D.r * 1.5 * s, Q.yaw(ph)); if (live) this.glow(x, y, z + 0.25, D.r * 2.2, C.ice, 0.3); }
       if (this.k > 0.6 && live && w.hp < w.maxHp && s > 0.6) this.bars.push([x, y, this.z + z + (w.air ? 0.62 : w.boss ? 0.5 : 0.2), w.boss ? 1.25 : 0.62, Math.max(0, w.hp / w.maxHp), D.r, this.k]);
     }
@@ -352,17 +357,6 @@
       }
       this.bits = keep;
     }
-    /* scorch marks and splashes left on the road */
-    drawMarks(dt) {
-      let any = false;
-      for (const m of this.marks) {
-        m.t += dt; if (m.t >= m.d) { any = true; continue; }
-        const L = this.Ls[m.li]; if (!L || this.vis[m.li] < 0.05) continue;
-        const a = m.a * Math.min(1, (1 - m.t / m.d) * 2.5); this.z = L.z; this.k = this.vis[m.li];
-        this.flat(m.x, m.y, 0.011, m.r, m.c, a, a, 5, m.s, m.s * 0.7);
-      }
-      if (any) this.marks = this.marks.filter((m) => m.t < m.d);
-    }
     drawFx(dt, c) {
       let any = false;
       for (const f of this.fx) {
@@ -376,13 +370,6 @@
       }
       if (any) this.fx = this.fx.filter((f) => f.t < f.dur);
     }
-    /* specks drifting in the light */
-    drawDust(c, tint) {
-      const b = this.box, n = Math.round(this.motes.length * Math.min(1, this.rich)), w = b.x1 - b.x0 + 4, h = b.y1 - b.y0 + 4, deep = (this.game.nL - 1) * c.gap * c.e + 4, T = this.time;
-      this.z = 0; this.k = 1; const col = mix3(tint, WHITE, 0.45), top = -this.depth * c.gap * (1 - c.e) + 2.4;
-      for (let i = 0; i < n; i++) { const m = this.motes[i], p = fract(m[2] + T * 0.018 * m[3]); this.glow(b.x0 - 2 + fract(m[0] + T * 0.004 * m[3]) * w, b.y0 - 2 + m[1] * h + Math.sin(T * 0.3 + m[4]) * 0.3, top - deep * (1 - p), 0.035 * m[3], col, 1.1 * Math.sin(Math.PI * p) * (0.6 + 0.4 * Math.sin(T * 1.3 + m[4])), 0, 0, 0, 0, 0); }
-    }
-
     /* ---------- what you have picked ---------- */
     drawChoice(c) {
       const g = this.game, h = this.view.hand, sel = this.sel, L = this.Ls[h], T = this.time, a = clamp(1 - c.e * 2.5, 0, 1);
@@ -395,7 +382,7 @@
         if (R > 0) {
           const soft = mix3(col, WHITE, 0.25);
           if (type === 'drill') this.flat(x, y, PLAT + 0.03, R, C.gold, 1.5, 0, 6, 0.028, 26);
-          else { this.ring(x, y, PLAT + 0.03, R, 2.6, soft, 1.5, 0.05); this.flat(x, y, PLAT + 0.025, R, col, 0.055, 0, 9, 0.98); }
+          else { this.ring(x, y, PLAT + 0.03, R, 2.6, soft, 1.6, 0.012); this.flat(x, y, PLAT + 0.025, R, col, 0.03, 0, 9, 0.98); }
         }
         this.flat(x, y, PLAT + 0.04, 0.56 + 0.025 * beat, t ? mix3(col, WHITE, 0.55) : WHITE, 1.9, 0, 7, 0.09, 0.42);
         L.light(x, y, 0.7, 1.3, col, 1.1 + 0.5 * beat);
@@ -416,12 +403,12 @@
     drawWords(c) {
       const S = this.S, d = this.dpr, g = this.game, h = this.view.hand, o = c.e;
       for (const [x, y, z, w, f, r, k] of this.bars) {
-        const p = c.proj(x, y, z), W = Math.max(12, p[2] * w) * d, H = clamp(p[2] * 0.075, 2, 6) * d, px = Math.round(p[0] * d - W / 2), py = Math.round((p[1] - p[2] * r) * d - H - 3 * d), b = Math.max(1, Math.round(d));
+        const p = c.proj(x, y, z), W = Math.max(12, p[2] * w) * d, H = clamp(p[2] * 0.075, 2, 8) * d, px = Math.round(p[0] * d - W / 2), py = Math.round((p[1] - p[2] * r) * d - H - 3 * d), b = Math.max(1, Math.round(d));
         const col = f > 0.55 ? [0.36, 0.86, 0.3] : f > 0.28 ? [1, 0.75, 0.16] : [1, 0.22, 0.28];
         S.rect(px - b, py - b, W + b * 2, H + b * 2, [0.03, 0.035, 0.05], 0.9 * k); S.rect(px, py, W * f, H, col, k);
       }
       if (o < 0.3 && !this.dive) {
-        const a = 1 - o / 0.3, size = clamp(c.s * 0.3, 9.5, 18) * d;
+        const a = 1 - o / 0.3, size = 2 * Math.round(clamp(c.s * 0.3, 9.5, c.k > 1.02 ? 25 : 18) * d / 2); // even sizes: each one is drawn once and kept
         for (const t of g.towers) { if (t.layer !== h || t.lv < 2) continue; const p = c.proj(t.x + 0.83, t.y + 0.86, -h * c.gap + PLAT); S.text(String(t.lv), p[0] * d, p[1] * d, size, t.lv >= LF.MAX_LEVEL ? '#ffd34d' : '#ffffff', a); }
         for (const q of g.layers[h].arrivals) {
           let n = 0;
@@ -450,14 +437,17 @@
       const n = f.crit ? 6 : 4; for (let i = 0; i < n; i++) { const a = f.r0 * 6 + (i * TAU) / n, u = f.r * (0.3 + 1.1 * out(p)), w = u + f.r * 0.9 * q; R.line([f.x + Math.cos(a) * u, f.y + Math.sin(a) * u, f.z], [f.x + Math.cos(a) * w, f.y + Math.sin(a) * w, f.z], 0.03, f.col, 3.4 * q, 2, 0.8, 2.5); }
     },
     boom(R, f, p, q, L) {
-      const r = f.r, t = f.t; L.light(f.x, f.y, 0.7, r * 2.6, C.fire, 3.6 * q * q * f.p);
-      if (t < 0.16) { const k = 1 - t / 0.16; R.glow(f.x, f.y, 0.3, r * (0.7 + 0.7 * (1 - k)), C.hot, 3.6 * k * k * f.p); R.glow(f.x, f.y, 0.3, r * 0.5, WHITE, 6 * k * k); }
+      const r = f.r, t = f.t; L.light(f.x, f.y, 0.7, r * 2.4, C.fire, 2.6 * q * q * f.p);
+      if (t < 0.2) { // a sharp star of light, not a cloud: it snaps open and closes
+        const k = t / 0.2, s = r * (k < 0.25 ? 0.5 + 2 * k : Math.pow(1 - (k - 0.25) / 0.75, 0.6)) * (f.big ? 0.66 : 0.58), a = f.r0 * 6 + k * 0.5;
+        L.put(LF.burstModel(), f.x, f.y, 0.44, s, Q.yaw(a), STAR); L.put(LF.burstModel(), f.x, f.y, 0.52, s * 0.6, Q.yaw(a + 0.17), CORE); R.glow(f.x, f.y, 0.4, r * 0.5, C.hot, 0.9 * (1 - k) * f.p);
+      }
       const g = out(Math.min(1, t / 0.32)); if (t < 0.32) { const k = 1 - t / 0.32; R.ring(f.x, f.y, 0.04, r * (0.25 + 0.95 * g), 4 * k + 1.5, C.hot, 1.8 * k, 0.1); if (f.big) R.ring(f.x, f.y, PLAT + 0.05, r * (0.3 + 1.6 * g), 5 * k + 1.5, C.fire, 1.8 * k); }
     },
-    /* a ball of fire that cools into smoke */
-    puff(R, f, p, q) {
-      const g = out(p), h = Math.max(0, 1 - p * 2.6), c = mix3(SMOKE, f.col, h * h), hot = 0.7 + f.hot * h * h * 9, a = f.cov * Math.min(1, q * 1.6);
-      R.glow(f.x + (f.vx || 0) * g, f.y + (f.vy || 0) * g, f.z + f.up * g, lerp(f.a, f.b, g), c, hot * a, a, 3, f.r0 * 7, f.r0 * 3);
+    /* a cut ball of fire: swells, cools from white-hot to its own colour, and shrinks to nothing */
+    puff(R, f, p, q, L) {
+      const g = out(p), z = f.b * (p < 0.22 ? lerp(f.a / f.b, 1, out(p / 0.22)) : Math.pow(1 - (p - 0.22) / 0.78, 0.7)), hot = Math.max(0, 1 - p * 4), fire = f.col === C.fire, c = fire ? heat(p * 1.1) : mix3(f.col, WHITE, hot * 0.5), k = fire ? 0.3 + 0.12 * p : 0.52 + 0.24 * hot;
+      if (z > 0.004) L.put(LF.puffModel(Math.floor(f.r0 * 3)), f.x + (f.vx || 0) * g, f.y + (f.vy || 0) * g, f.z + f.up * g, z, Q.axis(0.6, 0.48, 0.64, f.r0 * 6 + p * 2.6), [c[0] * k, c[1] * k, c[2] * k]);
     },
     bolt(R, f, p, q, L, c) {
       const step = Math.floor(f.t / 0.045), rr = LF.rng((f.r0 * 1e6 + step * 77) | 0), a = q * (0.7 + 0.3 * (step % 2)); rr();
@@ -475,7 +465,7 @@
     },
     ring(R, f, p, q) { R.ring(f.x, f.y, (f.z || 0) + 0.03, lerp(f.a, f.b, out(p)), f.w || 3, f.col, (f.p || 1.4) * q, f.fill || 0); },
     beam(R, f, p, q, L, c) { const S = R.S, k = f.p * q * R.k, r = f.r * (0.6 + 0.4 * q); S.sprite(f.x, f.y, R.z + f.h / 2, [c.right[0] * r, c.right[1] * r, 0], [0, 0, f.h / 2], f.col[0] * k, f.col[1] * k, f.col[2] * k, 0, 10, 0.25, 3.2, 0); L.light(f.x, f.y, 0.5, 2, f.col, f.p * 3 * q); },
-    snow(R, f, p, q) { const n = Math.round(34 * R.rich), b = R.box; for (let i = 0; i < n; i++) { const m = R.motes[i % R.motes.length]; R.glow(b.x0 + fract(m[0] + i * 0.31) * (b.x1 - b.x0), b.y0 + fract(m[1] + i * 0.17) * (b.y1 - b.y0), 0.3 + p * 1.2 * m[3], 0.1 + 0.1 * m[3], C.ice, 1.8 * Math.sin(Math.PI * Math.min(1, p * 1.2 + 0.08)), 0, 4); } },
+    snow(R, f, p, q) { const n = Math.round(34 * R.rich), b = R.box; for (let i = 0; i < n; i++) { const m = R.flakes[i % R.flakes.length]; R.glow(b.x0 + fract(m[0] + i * 0.31) * (b.x1 - b.x0), b.y0 + fract(m[1] + i * 0.17) * (b.y1 - b.y0), 0.3 + p * 1.2 * m[3], 0.1 + 0.1 * m[3], C.ice, 1.8 * Math.sin(Math.PI * Math.min(1, p * 1.2 + 0.08)), 0, 4); } },
     text(R, f, p, q, L, c) { const w = c.proj(f.x, f.y, R.z + 0.3), s = c.s; R.words.push({ s: f.s, x: w[0], y: w[1] - s * (0.55 + 0.7 * out(p)), size: clamp(s * f.size, 12, 30) * (p < 0.12 ? 1.35 - p * 2.9 : 1), hex: f.hex, a: Math.min(1, q * 2.2) * R.k }); },
   };
 
@@ -487,42 +477,40 @@
       R.add('flash', { layer: v.layer, x: a[0], y: a[1], z: a[2], r: sn ? 0.42 : 0.26, col, dur: 0.1, p: 1.5 });
       if (sn) { R.add('tracer', { layer: v.layer, tl: v.tl, a, b, beam: true, col, dur: 0.24 }); R.add('spark', { layer: v.tl, x: b[0], y: b[1], z: 0.28, col: v.crit ? C.gold : col, r: v.crit ? 0.62 : 0.4, crit: v.crit, dur: 0.26 }); R.embers(v.crit ? 8 : 5, v.tl, b[0], b[1], 0.3, v.crit ? C.gold : col); }
       else { R.add('tracer', { layer: v.layer, tl: v.tl, a, b, col, w: fl ? 0.085 : 0.07, len: Math.min(1, 0.8 / Math.max(0.2, d)), dur: fly }); R.add('spark', { layer: v.tl, x: b[0], y: b[1], z: b[2], col, r: fl ? 0.4 : 0.26, dur: 0.16, t: -fly }); }
-      if (fl) for (let i = 0; i < 3 * R.rich; i++) R.add('puff', { layer: v.tl, x: b[0] + rnd(-0.18, 0.18), y: b[1] + rnd(-0.18, 0.18), z: 0.6, a: 0.12, b: 0.34, col, hot: 0.3, cov: 0.5, dur: 0.42, up: 0.12, t: -fly });
+      if (fl) for (let i = 0; i < 3 * R.rich; i++) R.add('puff', { layer: v.tl, x: b[0] + rnd(-0.18, 0.18), y: b[1] + rnd(-0.18, 0.18), z: 0.6, a: 0.03, b: rnd(0.07, 0.13), col, dur: 0.36, up: 0.08, t: -fly });
       if (v.crit) R.add('text', { layer: v.tl, x: v.x1, y: v.y1, s: 'CRIT', hex: '#ffd23f', size: 0.42, dur: 0.7 });
     },
-    shoot(R, v) { const t = v.t, q = R.gun(t), a = R.muzzle(t, q); q.aim = t.aim; q.kick = 0.13; R.add('flash', { layer: t.layer, x: a[0], y: a[1], z: a[2], r: 0.5, col: C.fire, dur: 0.16, p: 1.7 }); for (let i = 0; i < 3 * R.rich; i++) R.add('puff', { layer: t.layer, x: a[0], y: a[1], z: a[2], a: 0.1, b: 0.36, col: C.fire, hot: 0.35, cov: 0.45, dur: 0.5, up: 0.3, vx: Math.cos(t.aim) * rnd(0.1, 0.6), vy: Math.sin(t.aim) * rnd(0.1, 0.6) }); },
+    shoot(R, v) { const t = v.t, q = R.gun(t), a = R.muzzle(t, q); q.aim = t.aim; q.kick = 0.13; R.add('flash', { layer: t.layer, x: a[0], y: a[1], z: a[2], r: 0.5, col: C.fire, dur: 0.16, p: 1.7 }); for (let i = 0; i < 3 * R.rich; i++) R.add('puff', { layer: t.layer, x: a[0], y: a[1], z: a[2], a: 0.03, b: rnd(0.07, 0.12), col: C.fire, dur: 0.36, up: 0.25, vx: Math.cos(t.aim) * rnd(0.1, 0.6), vy: Math.sin(t.aim) * rnd(0.1, 0.6) }); },
     arc(R, v) { const t = v.t, li = v.layer, up = PLAT + LF.MUZZLE.arc[1] + (li - t.layer) * (R.c ? R.c.gap : DEEP); R.add('bolt', { layer: li, pts: [[t.x + 0.5, t.y + 0.5, up], ...v.pts.map((p) => [p[0], p[1], 0.28])], dur: 0.2 }); R.add('flash', { layer: t.layer, x: t.x + 0.5, y: t.y + 0.5, z: PLAT + LF.MUZZLE.arc[1], r: 0.5, col: C.bolt, dur: 0.18, p: 1.6 }); for (const p of v.pts) R.embers(3, li, p[0], p[1], 0.3, C.bolt); },
     drill(R, v) { const t = v.t; R.gun(t).plunge = 0.24; R.add('drill', { layer: t.layer, x: t.x + 0.5, y: t.y + 0.5, pts: v.pts, dur: 0.26 }); R.embers(5, t.layer, t.x + 0.5, t.y + 0.5, 0.25, C.gold, 2.4); for (const p of v.pts) R.embers(5, t.layer + 1, p[0], p[1], 0.2, C.gold); },
     boom(R, v) {
       const big = v.kind === 'strike', r = v.r, n = (big ? 13 : v.kind === 'mini' ? 3 : 7) * R.rich;
       R.add('boom', { layer: v.layer, x: v.x, y: v.y, r, big, p: big ? 1.3 : v.kind === 'mini' ? 0.45 : 1, dur: big ? 0.6 : 0.42 });
-      for (let i = 0; i < n; i++) { const a = rnd(0, TAU), d = rnd(0.1, 0.75) * r; R.add('puff', { layer: v.layer, x: v.x + Math.cos(a) * d * 0.4, y: v.y + Math.sin(a) * d * 0.4, z: 0.2, vx: Math.cos(a) * d, vy: Math.sin(a) * d, a: r * 0.2, b: r * rnd(0.34, 0.52), col: C.fire, hot: 0.55, cov: 0.62, up: rnd(0.2, big ? 1.2 : 0.7), dur: rnd(0.45, big ? 1 : 0.75) }); }
-      R.burst(big ? 12 : 5, v.layer, v.x, v.y, 0.15, rgb('#6a6f7c'), { v: big ? 4 : 2.6, up: big ? 5 : 3.6, s: big ? 1.3 : 0.9 }); R.embers(big ? 16 : 7, v.layer, v.x, v.y, 0.2, C.hot, big ? 5 : 3.6);
-      R.mark(v.layer, v.x, v.y, r * 0.8, [0.004, 0.004, 0.005], 0.75, 7);
-      if (big) { R.jolt(0.55); R.split = R.reduced ? 0 : 0.006; if (R.vis[v.layer] > 0.5) R.tint([1, 0.5, 0.2], 0.12); } else if (v.kind === 'mortar' && R.vis[v.layer] > 0.5) R.jolt(0.07);
+      for (let i = 0; i < n; i++) { const a = rnd(0, TAU), d = rnd(0.1, 0.75) * r; R.add('puff', { layer: v.layer, x: v.x + Math.cos(a) * d * 0.4, y: v.y + Math.sin(a) * d * 0.4, z: 0.2, vx: Math.cos(a) * d, vy: Math.sin(a) * d, a: r * 0.08, b: r * rnd(0.15, 0.27), col: C.fire, up: rnd(0.15, big ? 1.1 : 0.55), dur: rnd(0.34, big ? 0.8 : 0.56) }); }
+      R.burst(big ? 12 : 5, v.layer, v.x, v.y, 0.15, rgb('#ff9a3d'), { v: big ? 4 : 2.6, up: big ? 5 : 3.6, s: big ? 1.3 : 0.9 }); R.embers(big ? 16 : 7, v.layer, v.x, v.y, 0.2, C.hot, big ? 5 : 3.6);
+      if (big) { R.jolt(0.55); R.split = R.reduced ? 0 : 0.006; } else if (v.kind === 'mortar' && R.vis[v.layer] > 0.5) R.jolt(0.07);
     },
     kill(R, v) {
       const D = LF.ENEMIES[v.type], col = rgb(D.color), z = D.air ? 0.55 : 0.2;
       R.add('flash', { layer: v.layer, x: v.x, y: v.y, z, r: v.boss ? 2 : 0.6, col, dur: v.boss ? 0.5 : 0.2, p: v.boss ? 2 : 1.3 }); R.add('ring', { layer: v.layer, x: v.x, y: v.y, z: 0, a: 0.15, b: v.boss ? 2.4 : 0.62, col, w: v.boss ? 7 : 3, p: 1.5, dur: v.boss ? 0.6 : 0.3 });
       R.burst(v.boss ? 26 : 7, v.layer, v.x, v.y, z, col, { v: v.boss ? 4.4 : 2.3, up: v.boss ? 5.5 : 3, s: v.boss ? 1.9 : 1.15, d: v.boss ? 1.1 : 0.7 });
-      R.mark(v.layer, v.x + rnd(-0.12, 0.12), v.y + rnd(-0.12, 0.12), v.boss ? 1 : rnd(0.24, 0.36), [col[0] * 0.5, col[1] * 0.5, col[2] * 0.5], v.boss ? 0.7 : 0.5, 9);
       if (v.boss) { R.add('text', { layer: v.layer, x: v.x, y: v.y, s: '+' + v.coins, hex: '#ffc94a', size: 0.62, dur: 1.2 }); R.burst(10, v.layer, v.x, v.y, 0.4, WHITE, { m: LF.coinModel(), s: 0.24, v: 2.6, up: 6, d: 1.1 }); R.jolt(0.7); R.split = R.reduced ? 0 : 0.007; }
     },
     pulse(R, v) { const t = v.t, ice = t.type === 'frost'; R.add('ring', { layer: t.layer, x: t.x + 0.5, y: t.y + 0.5, z: PLAT, a: 0.3, b: t.s.range, col: ice ? C.ice : C.teal, w: 1.8, p: ice ? 0.5 : 0.8, fill: 0.1, dur: 0.8 }); },
-    fall(R, v) { const col = rgb(LF.LAYER_COLORS[v.to] || '#ffffff'); R.add('ring', { layer: v.layer, x: v.x, y: v.y, a: 0.62, b: 0.2, col, w: 5, p: 1.8, dur: 0.34 }); if (v.why === 'dive') { R.burst(9, v.layer, v.x, v.y, 0.1, rgb('#6a6f7c'), { v: 2.4 }); R.mark(v.layer, v.x, v.y, 0.42, [0.004, 0.004, 0.005], 0.9, 6); } },
-    land(R, v) { const col = rgb(LF.LAYER_COLORS[v.layer - 1] || '#ffffff'); R.add('ring', { layer: v.layer, x: v.x, y: v.y, a: 0.2, b: 0.85, col, w: 5, p: 1.8, dur: 0.36 }); R.add('beam', { layer: v.layer, x: v.x, y: v.y, r: 0.36, h: 3, col, p: 0.8, dur: 0.3 }); for (let i = 0; i < 4 * R.rich; i++) { const a = rnd(0, TAU); R.add('puff', { layer: v.layer, x: v.x, y: v.y, z: 0.08, vx: Math.cos(a) * 0.5, vy: Math.sin(a) * 0.5, a: 0.12, b: 0.3, col, hot: 0.03, cov: 0.28, up: 0.1, dur: 0.45 }); } },
+    fall(R, v) { const col = rgb(LF.LAYER_COLORS[v.to] || '#ffffff'); R.add('ring', { layer: v.layer, x: v.x, y: v.y, a: 0.62, b: 0.2, col, w: 5, p: 1.8, dur: 0.34 }); if (v.why === 'dive') R.burst(9, v.layer, v.x, v.y, 0.1, rgb(LF.ENEMIES.diver.color), { v: 2.4 }); },
+    land(R, v) { const col = rgb(LF.LAYER_COLORS[v.layer - 1] || '#ffffff'); R.add('ring', { layer: v.layer, x: v.x, y: v.y, a: 0.2, b: 0.85, col, w: 5, p: 1.8, dur: 0.36 }); R.add('beam', { layer: v.layer, x: v.x, y: v.y, r: 0.36, h: 3, col, p: 0.8, dur: 0.3 }); R.embers(5, v.layer, v.x, v.y, 0.08, mix3(col, WHITE, 0.3), 2.2); },
     dive(R, v) { R.add('ring', { layer: v.layer, x: v.x, y: v.y, a: 0.2, b: 0.8, col: rgb(LF.ENEMIES.diver.color), w: 4, dur: 0.4 }); },
     hold(R, v) { R.add('ring', { layer: v.layer, x: v.x, y: v.y, a: 0.7, b: 0.45, col: C.teal, w: 4, p: 1.8, dur: 0.3 }); },
     heal(R, v) { R.add('ring', { layer: v.layer, x: v.x, y: v.y, z: 0.02, a: 0.2, b: 1.6, col: C.green, w: 2.2, p: 1, fill: 0.22, dur: 0.55 }); },
-    leak(R, v, g) { const q = g.layers[v.layer].core, x = q ? q.x + 0.5 : v.x, y = q ? q.y + 0.5 : v.y; R.hurt = 1; R.add('ring', { layer: v.layer, x, y, z: PLAT, a: 0.3, b: 2.6, col: C.red, w: 8, p: 2.4, dur: 0.6 }); R.add('text', { layer: v.layer, x, y, s: '-' + v.n, hex: '#ff5a6a', size: 0.6, dur: 1 }); R.burst(8, v.layer, x, y, 0.5, C.violet, { v: 3 }); R.jolt(v.boss ? 0.8 : 0.35); R.tint([0.9, 0.03, 0.08], v.boss ? 0.34 : 0.2); },
+    leak(R, v, g) { const q = g.layers[v.layer].core, x = q ? q.x + 0.5 : v.x, y = q ? q.y + 0.5 : v.y; R.hurt = 1; R.add('ring', { layer: v.layer, x, y, z: PLAT, a: 0.3, b: 2.6, col: C.red, w: 8, p: 2.4, dur: 0.6 }); R.add('text', { layer: v.layer, x, y, s: '-' + v.n, hex: '#ff5a6a', size: 0.6, dur: 1 }); R.burst(8, v.layer, x, y, 0.5, C.violet, { v: 3 }); R.jolt(v.boss ? 0.8 : 0.35); R.tint([1, 0.015, 0.06], v.boss ? 1.4 : 0.8); },
     build(R, v) { const t = v.t, col = rgb(LF.TOWERS[t.type].color), x = t.x + 0.5, y = t.y + 0.5; R.gun(t).born = 0; R.add('ring', { layer: t.layer, x, y, z: PLAT, a: 0.75, b: 0.45, col, w: 5, p: 2, dur: 0.4 }); R.add('beam', { layer: t.layer, x, y, r: 0.42, h: 2.4, col, p: 0.7, dur: 0.42 }); R.embers(8, t.layer, x, y, PLAT + 0.1, col, 2.6); },
     upgrade(R, v) { R.gun(v.t).up = { t: 0, lv: v.t.lv }; },
     sell(R, v) { const t = v.t, col = rgb(LF.TOWERS[t.type].color), x = t.x + 0.5, y = t.y + 0.5; R.burst(12, t.layer, x, y, 0.45, col, { v: 2.6, up: 3.6, s: 1.2 }); R.burst(4, t.layer, x, y, 0.4, WHITE, { m: LF.coinModel(), s: 0.2, v: 1, up: 5.4, d: 0.8 }); R.add('flash', { layer: t.layer, x, y, z: 0.5, r: 0.8, col, dur: 0.25, p: 1.2 }); },
-    wave(R, v, g) { for (const q of R.spots[0].gates) { const x = q.x + 0.5, y = q.y + 0.5; R.add('ring', { layer: 0, x, y, a: 0.3, b: v.boss ? 3 : 1.4, col: C.red, w: v.boss ? 9 : 5, p: 2, dur: v.boss ? 0.9 : 0.5 }); R.add('beam', { layer: 0, x, y, r: v.boss ? 0.8 : 0.45, h: v.boss ? 5 : 3, col: C.red, p: 0.9, dur: 0.6 }); } if (v.boss) { R.jolt(0.45); R.tint([0.7, 0.02, 0.06], 0.16); } },
+    wave(R, v, g) { for (const q of R.spots[0].gates) { const x = q.x + 0.5, y = q.y + 0.5; R.add('ring', { layer: 0, x, y, a: 0.3, b: v.boss ? 3 : 1.4, col: C.red, w: v.boss ? 9 : 5, p: 2, dur: v.boss ? 0.9 : 0.5 }); R.add('beam', { layer: 0, x, y, r: v.boss ? 0.8 : 0.45, h: v.boss ? 5 : 3, col: C.red, p: 0.9, dur: 0.6 }); } if (v.boss) { R.jolt(0.45); R.tint([1, 0.015, 0.06], 0.8); } },
     ability(R, v, g) {
       const li = v.o.layer;
-      if (v.name === 'freeze') { const b = R.box; R.add('ring', { layer: li, x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2, z: PLAT, a: 0.5, b: 11, col: C.ice, w: 16, p: 1.8, fill: 0.12, dur: 0.75 }); R.add('snow', { layer: li, dur: 1.3 }); R.tint([0.3, 0.7, 1], 0.26); }
-      else if (v.name === 'collapse') { const b = R.box; for (let i = 0; i < g.nL; i++) R.add('ring', { layer: i, x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2, z: PLAT, a: 10, b: 0.4, col: C.violet, w: 12, p: 1.8, dur: 0.7, t: -i * 0.08 }); R.tint([0.5, 0.25, 1], 0.24); R.jolt(0.3); }
+      if (v.name === 'freeze') { const b = R.box; R.add('ring', { layer: li, x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2, z: PLAT, a: 0.5, b: 11, col: C.ice, w: 16, p: 1.8, dur: 0.75 }); R.add('snow', { layer: li, dur: 1.3 }); R.tint([0.05, 0.42, 1], 0.9); }
+      else if (v.name === 'collapse') { const b = R.box; for (let i = 0; i < g.nL; i++) R.add('ring', { layer: i, x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2, z: PLAT, a: 10, b: 0.4, col: C.violet, w: 12, p: 1.8, dur: 0.7, t: -i * 0.08 }); R.tint([0.3, 0.06, 1], 0.9); R.jolt(0.3); }
       else if (v.name === 'seal') { const q = v.o.via, x = q.x + 0.5, y = q.y + 0.5; R.add('ring', { layer: li, x, y, a: 0.4, b: 1.2, col: C.cyan, w: 6, p: 2, dur: 0.4, t: -0.2 }); R.jolt(0.12); }
     },
   };

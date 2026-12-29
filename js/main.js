@@ -16,11 +16,14 @@
     plain().then((q) => {
       const o = R, v = o.view;
       R = LF.R = q; Object.assign(q.view, { t: v.t, target: v.target, hand: v.hand }); q.resize();
-      q.setGame(o.game, true); q.sel = o.sel; q.preview = o.preview; q.targeting = o.targeting;
+      q.setGame(o.game, true); q.rig.copy(o.rig); q.sel = o.sel; q.preview = o.preview; q.targeting = o.targeting;
       LF.UI.use(q); LF.UI.layout();
     }).catch(() => {});
   }
+  /* Did the style files arrive? iPhones can call the page ready before they say that one of them didn't. (From a folder on a computer nobody may look inside them.) */
+  const styled = () => !/^http/.test(location.protocol) || [...document.querySelectorAll('link[rel=stylesheet]')].every((l) => { try { return l.sheet.cssRules.length > 0; } catch (e) { return false; } });
   async function boot() {
+    if (!styled()) await new Promise((ok) => setTimeout(ok, 1500));
     if (window.stuck) return; // a file didn't arrive: index.html is about to try again
     LF.Save.load();
     R = LF.R = in3d(document.getElementById('cv')) || await plain();

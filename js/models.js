@@ -20,8 +20,8 @@
   /* ---------- the builder ---------- */
   class Model {
     constructor() { this.d = []; this.M = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0]; this.stack = []; this.flap = 0; this.fade = null; this.paint('#808080'); }
-    /* glow 0-1 (lights up by itself), gloss 0-1, stone 0-1 (grain), tint 0-1 (how much takes the colour given when drawn) */
-    paint(hex, glow, gloss, stone, tint) { const n = parseInt(hex.slice(1), 16); this.c = [(n >> 16) & 255, (n >> 8) & 255, n & 255, Math.round((tint || 0) * 255)]; this.k = [glow || 0, stone || 0, gloss === undefined ? 0.4 : gloss]; return this; }
+    /* glow 0-1 (lights up by itself), gloss 0-1, polish 0-1 (boards only: a soft band of light slides over it as you move), tint 0-1 (how much takes the colour given when drawn) */
+    paint(hex, glow, gloss, polish, tint) { const n = parseInt(hex.slice(1), 16); this.c = [(n >> 16) & 255, (n >> 8) & 255, n & 255, Math.round((tint || 0) * 255)]; this.k = [glow || 0, polish || 0, gloss === undefined ? 0.4 : gloss]; return this; }
     get empty() { return !this.d.length; }
     mul(T) { const M = this.M, o = new Array(12); for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) o[r * 4 + c] = M[r * 4] * T[c] + M[r * 4 + 1] * T[4 + c] + M[r * 4 + 2] * T[8 + c] + (c === 3 ? M[r * 4 + 3] : 0); this.M = o; return this; }
     move(x, y, z) { return this.mul([1, 0, 0, x, 0, 1, 0, y, 0, 0, 1, z]); }
@@ -329,7 +329,12 @@
   };
   LF.enemyModel = (type) => memo('e|' + type, () => { const m = new Model(); ENEMY[type](m, LF.ENEMIES[type].color); return m; });
   /* bits that fly off */
-  LF.shardModel = (k) => memo('shard|' + k, () => { const m = new Model(); m.paint('#ffffff', 0.16, 0.6, 0, 1); if (k === 0) m.gem(3, [[0.003, -0.06], [0.055, 0], [0.003, 0.05]], 0, true); else if (k === 1) m.gem(4, [[0.03, -0.04], [0.045, 0.02], [0.01, 0.05]]); else m.box(-0.04, -0.03, -0.02, 0.04, 0.03, 0.02, 0.01); return m; });
+  /* airy: sparks, shards and fire throw no shadow, or they would leave dark specks on the road */
+  LF.shardModel = (k) => memo('shard|' + k, () => { const m = new Model(); m.airy = true; m.paint('#ffffff', 0.16, 0.6, 0, 1); if (k === 0) m.gem(3, [[0.003, -0.06], [0.055, 0], [0.003, 0.05]], 0, true); else if (k === 1) m.gem(4, [[0.03, -0.04], [0.045, 0.02], [0.01, 0.05]]); else m.box(-0.04, -0.03, -0.02, 0.04, 0.03, 0.02, 0.01); return m; });
+  /* fire and flak: chunky cut gems that swell and shrink, and flames that lick up */
+  LF.puffModel = (k) => memo('puff|' + k, () => { const m = new Model(); m.airy = true; m.paint('#ffffff', 0.34, 0.3, 0, 1); if (k) m.gem(6, [[0.42, -0.8], [0.98, -0.12], [0.82, 0.44], [0.3, 0.86]], k); else m.ball(1, 0, 0, 0); return m; });
+  LF.burstModel = () => memo('burst', () => { const m = new Model(); m.airy = true; m.paint('#ffffff', 0.62, 0, 0, 1).cap(star(9, 1, 0.52), 0, 0.2, [0, 0, -1]); return m; });
+  LF.flameModel = () => memo('flame', () => { const m = new Model(); m.airy = true; m.paint('#ffffff', 0.56, 0.2, 0, 1).gem(5, [[0.5, 0], [0.62, 0.34], [0.34, 0.9], [0.004, 1.7]]); return m; });
   LF.shellModel = () => memo('shell', () => { const m = new Model(); m.paint('#3a3f4c', 0, 0.8).ball(0.085, 0, 0, 0); m.paint('#ff8a2a', 0.8).hoop(0.08, 0.018, 0, 8, 4); return m; });
   /* a lid over a shaft: six wedges, one goes every second */
   LF.lidModel = (k) => memo('lid|' + k, () => { const m = new Model(); for (let i = 0; i < k; i++) m.at(() => { m.turn(-TAU / 4 + (i + 0.5) * TAU / 6); m.paint('#1d5a6c', 0.06, 0.8).prism([[0.05, 0], [0.44, 0.23], [0.5, 0], [0.44, -0.23]], 0.03, 0.13, 0.03); m.paint('#5fe4ff', 0.8).prism([[0.16, 0.03], [0.36, 0.03], [0.36, -0.03], [0.16, -0.03]], 0.13, 0.142); }); return m; });
@@ -396,7 +401,8 @@
     }
     return out;
   }
-  const STONE = ['#3d414b', '#41454f', '#393d47', '#444852'], ROAD = '#62666f';
+  /* cool charcoal slabs, and a smooth paler road with a little of its layer's colour */
+  const STONE = ['#353a46', '#3e4451', '#2f333e', '#464d5c'], ROAD = ['#7a7f8b', '#5a7681', '#6c6784', '#796776'];
   LF.boardModel = function (L, seed) {
     const m = new Model(), r = LF.rng(seed * 7919 + L.i * 104729 + 11), at = (x, y) => L.cells.get(x + ',' + y), has = (x, y) => !!at(x, y), cells = [...L.cells.values()], own = LF.LAYER_COLORS[L.i];
     const up = (x, y) => { const c = at(x, y); return !!c && c.kind === 'plat'; }, jig = (k) => (r() - 0.5) * k, mix = (h) => A.mix(h, LF.LAYER_TINTS[L.i], 0.045);
@@ -411,7 +417,7 @@
         if (k < 0.1) { // a stone with one corner knocked off
           const i = Math.floor(r() * 4), p = q[i], a = q[(i + 3) % 4], b = q[(i + 1) % 4], t = 0.24 + r() * 0.14; q.splice(i, 1, [p[0] + (a[0] - p[0]) * t, p[1] + (a[1] - p[1]) * t], [p[0] + (b[0] - p[0]) * t, p[1] + (b[1] - p[1]) * t]);
         }
-        m.prism(q, -0.04, h, 0.045, jig(0.014));
+        m.prism(q, -0.04, h, 0.05, jig(0.03));
         if (k > 0.9) { m.paint(mix('#2f333c'), 0, 0, 0.8); for (const [dx, dy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) m.at(() => { m.move(cx + dx * 0.32, cy + dy * 0.32, h - 0.01); m.prism(reg(6, 0.045), 0, 0.03, 0.012); }); } // bolted down
         else if (k > 0.8) { m.paint(mix('#33373f'), 0, 0, 0.8); for (const d of [-0.12, 0, 0.12]) m.box(cx - 0.24, cy + d - 0.022, h, cx + 0.24, cy + d + 0.022, h + 0.012, 0.006); } // ribbed
       } else if (kind === 'dep') {
@@ -422,7 +428,7 @@
         // road: a slab with darker edges where the platforms stand over it
         const wall = [up(x, y - 1), up(x + 1, y), up(x, y + 1), up(x - 1, y)], cor = [up(x - 1, y - 1), up(x + 1, y - 1), up(x + 1, y + 1), up(x - 1, y + 1)];
         const ao = (u, v) => { const k = (d) => 1 - 0.62 * Math.exp(-d * 9); let s = 1; if (wall[0]) s *= k(v); if (wall[1]) s *= k(1 - u); if (wall[2]) s *= k(1 - v); if (wall[3]) s *= k(u); if (cor[0]) s *= k(Math.hypot(u, v) * 1.2); if (cor[1]) s *= k(Math.hypot(1 - u, v) * 1.2); if (cor[2]) s *= k(Math.hypot(1 - u, 1 - v) * 1.2); if (cor[3]) s *= k(Math.hypot(u, 1 - v) * 1.2); return Math.max(0.22, s); };
-        m.paint(mix(ROAD), 0, 1, 1);
+        m.paint(ROAD[L.i], 0, 1, 0.45);
         const P = (u, v) => [x + u, y + v, 0], hole = kind === 'via' ? 0.405 : kind === 'spawn' ? 0.42 : 0;
         if (hole) {
           const oct = reg(8, hole, TAU / 16), sq = oct.map(([a, b]) => { const k = 0.5 / Math.max(Math.abs(a), Math.abs(b)); return [a * k, b * k]; });

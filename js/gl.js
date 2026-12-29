@@ -63,7 +63,7 @@
       gl_Position = uVP * vec4(q.xy, q.z + uZ, 1.0);
     }`;
   const LIGHT = `
-    uniform sampler2DShadow uShadow; uniform sampler2D uNoise; uniform vec3 uEye, uKey, uKeyC, uSky, uGnd, uFog, uIrisC; uniform vec4 uIris; uniform float uDim, uShOn, uShPx, uTime;
+    uniform sampler2DShadow uShadow; uniform vec3 uEye, uKey, uKeyC, uSky, uGnd, uFog, uIrisC; uniform vec4 uIris; uniform float uDim, uShOn, uShPx, uTime;
     float shade(){ if (uShOn < 0.5) return 1.0; vec2 e = min(vS.xy, 1.0 - vS.xy); if (min(e.x, e.y) < 0.0 || vS.z > 1.0) return 1.0;
       float s = texture(uShadow, vec3(vS.xy + vec2(-0.7, -0.25) * uShPx, vS.z)) + texture(uShadow, vec3(vS.xy + vec2(0.25, -0.7) * uShPx, vS.z)) + texture(uShadow, vec3(vS.xy + vec2(0.7, 0.25) * uShPx, vS.z)) + texture(uShadow, vec3(vS.xy + vec2(-0.25, 0.7) * uShPx, vS.z));
       return s * 0.25; }
@@ -75,40 +75,28 @@
       vec3 N = normalize(vN), V = normalize(uEye - vP), R = reflect(-V, N), alb = vC;
       float cut = 0.0;
       if (vF.z > 0.0) { float h = vF.z - vH; if (h < 0.0) discard; cut = exp(-h * 26.0); } // being put together, from the ground up
-      if (vM.z > 0.0) alb *= 1.0 + (texture(uNoise, vP.xy * 0.31 + vP.z * 0.17).b - 0.5) * vM.z;
       float s = shade(), nl = max(dot(N, uKey), 0.0), rim = pow(1.0 - max(dot(N, V), 0.0), 3.0);
       vec3 c = alb * (mix(uGnd, uSky, N.z * 0.5 + 0.5) * vM.y + uKeyC * nl * s + vLit);
       float soft = smoothstep(0.62, 0.97, dot(R, uKey)) * (0.25 + 0.75 * s) + 0.22 * smoothstep(0.75, 0.95, dot(R, vec3(0.62, 0.35, 0.70)));
       c += (mix(vec3(1.0), alb * 1.6, 0.35) * soft + vLit * 0.35) * vM.w * vM.w * 1.1 + alb * rim * vM.w * 0.7;
       c += vC * vM.x * vM.x * 4.6;
       if (vF.y > 0.0) c = mix(c, vec3(0.30, 0.72, 1.0) * (0.42 + 0.75 * nl) + rim * vec3(0.7, 1.0, 1.2), vF.y * 0.78);
-      c = mix(c, vec3(2.4), vFlash);
+      c = vFlash < 0.0 ? mix(c, vC * 2.6 + 0.16, -vFlash) : mix(c, vec3(2.4), vFlash);
       c += cut * vec3(1.6, 2.2, 3.0);
       c = mix(c, uFog, uDim) + uIrisC * edge * 2.5;
       o = vec4(c, 1.0);
     }`;
-  /* stone: chips of slightly different grey, and patches of coloured chips spilled along the road */
+  /* the boards: smooth cut stone, polished enough to catch the light */
   const BOARD_FS = `
     in vec3 vP, vN, vC, vLit, vS; in vec4 vM; in float vH; flat in vec4 vF; flat in float vFlash; out vec4 o; ${LIGHT}
-    uniform vec3 uSt0, uSt1, uSt2; uniform float uSeed;
-    vec2 tri(vec2 p, float k){ vec2 g = p * k, c = floor(g), f = g - c; float h = step(1.0, f.x + f.y); return (c + mix(vec2(0.33), vec2(0.67), h)) / k; }
-    float hash(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
     void main(){
       float edge = iris();
-      vec3 N = normalize(vN), V = normalize(uEye - vP), alb = vC;
-      if (vM.z > 0.0) {
-        float g = texture(uNoise, vP.xy * 0.23 + vP.z * 0.21).b, w = texture(uNoise, vP.xy * 0.061 + 0.37).r;
-        alb *= 1.0 + ((g - 0.5) * 0.55 + (w - 0.5) * 0.5) * vM.z;
-      }
-      if (vM.w > 0.5) { // the road
-        vec2 q = tri(vP.xy, 6.2); float r = hash(q * 6.2 + uSeed);
-        float a = texture(uNoise, q * 0.052 + uSeed).r, b = texture(uNoise, q * 0.13 + uSeed * 1.7).g, m = smoothstep(0.55, 0.70, a * 0.62 + b * 0.38 + (r - 0.5) * 0.10);
-        float k = texture(uNoise, q * 0.031 - uSeed).g; vec3 st = k < 0.47 ? uSt0 : k < 0.55 ? uSt1 : uSt2;
-        alb = mix(alb, st * (0.35 + 0.65 * r), m * step(0.30, r) * 0.80);
-      }
+      vec3 N = normalize(vN), V = normalize(uEye - vP), R = reflect(-V, N), alb = vC;
       float s = shade(), nl = max(dot(N, uKey), 0.0);
       vec3 c = alb * (mix(uGnd, uSky, N.z * 0.5 + 0.5) * vM.y + uKeyC * nl * s + vLit * 1.25);
-      float soft = smoothstep(0.70, 0.99, dot(reflect(-V, N), uKey)); c += (soft * 0.10 * s + vLit * 0.05) * vM.y;
+      float soft = smoothstep(0.70, 0.99, dot(R, uKey)); c += (soft * 0.10 * s + vLit * 0.05) * vM.y;
+      // long lights overhead, mirrored in the polish: each stone leans its own way, so each one catches them differently
+      if (vM.z > 0.0 && R.z > 0.05) { float u = fract(dot(R.xy / R.z, vec2(0.80, 0.60)) * 1.9 + 0.18), w = smoothstep(0.24, 0.10, abs(u - 0.5)); c += (alb * 0.75 + vec3(0.010, 0.011, 0.013)) * w * vM.z * vM.y * (0.45 + 0.55 * s); }
       float gl = vM.x; if (vM.x > 0.0 && vM.w > 0.0 && vM.w < 0.5) { float ph = fract(vM.w * 2.04 * 2.0 - uTime * 0.30); gl *= 0.42 + 0.95 * ph * ph * ph * ph * ph; } // light running along the road
       c += vC * gl * gl * 4.6;
       c = mix(c, uFog, uDim) + uIrisC * edge * 2.5;
@@ -143,15 +131,13 @@
     uniform mat4 uVP; out vec2 vUv; flat out vec4 vCol; flat out vec4 vT;
     void main(){ vUv = aC; vCol = iCol; vT = iT; gl_Position = uVP * vec4(iP + iU * aC.x + iV * aC.y, 1.0); gl_Position.z -= iT.w * gl_Position.w; }`;
   const SPRITE_FS = `
-    in vec2 vUv; flat in vec4 vCol; flat in vec4 vT; out vec4 o; uniform sampler2D uNoise; uniform float uTime;
+    in vec2 vUv; flat in vec4 vCol; flat in vec4 vT; out vec4 o; uniform float uTime;
     void main(){
       int k = int(vT.x + 0.5); vec2 p = vUv; float a = 0.0, d = length(p); vec3 c = vCol.rgb;
       if (k == 0) { a = max(0.0, 1.0 - d * d); a *= a * a; }                                                        // soft glow
       else if (k == 1) { float w = vT.y, r = 1.0 - w; a = smoothstep(w, w * 0.25, abs(d - r)) + vT.z * smoothstep(r, r * 0.35, d) * step(d, r); } // ring
       else if (k == 2) { float t = clamp(p.x * 0.5 + 0.5, 0.0001, 1.0); a = pow(t, vT.y) * exp(-p.y * p.y * vT.z) * smoothstep(1.0, 0.94, t) * smoothstep(1.0, 0.7, abs(p.y)); } // streak, bright at the front
-      else if (k == 3) { float n = texture(uNoise, p * 0.21 + vT.yz).r; a = smoothstep(1.0, 0.1, d + (n - 0.5) * 1.5); a *= a; }                 // smoke
       else if (k == 4) { float an = abs(mod(atan(p.y, p.x) + 0.5236, 1.0472) - 0.5236), x = d * cos(an), y = d * sin(an); float b = min(abs(y), min(abs(abs(x - 0.5) * 0.9 - y + 0.0) + step(0.72, x), abs(abs(x - 0.78) * 0.9 - y) + step(0.98, x))); a = smoothstep(0.11, 0.03, b) * step(x, 0.98); } // snowflake
-      else if (k == 5) { float n = texture(uNoise, p * 0.17 + vT.yz).r; a = smoothstep(0.95, 0.25, d + (n - 0.5) * 0.9); }                        // scorch mark
       else if (k == 6) { float w = vT.y, r = 1.0 - w * 1.5, an = atan(p.y, p.x) / 6.28318 * vT.z; a = smoothstep(w, w * 0.4, abs(d - r)) * smoothstep(0.30, 0.24, abs(fract(an + uTime * 0.25) - 0.5)) + 0.05 * step(d, r); } // dashed circle
       else if (k == 7) { vec2 q = abs(p); float m = max(q.x, q.y), w = vT.y; a = smoothstep(1.0, 0.985, m) * smoothstep(1.0 - w, 1.0 - w * 0.8, m) * step(1.0 - vT.z, min(q.x, q.y)); } // corner brackets
       else if (k == 8) { float x = abs(p.x), y = p.y * 0.5 + 0.5; a = smoothstep(1.0, 0.0, x) * 0.32 + smoothstep(0.30, 0.0, abs(x - 0.72)) * 0.30;     // light in a shaft
@@ -182,9 +168,9 @@
       vec2 d = vUv - 0.5; vec4 s = texture(uScene, vUv); vec3 g = texture(uGlowT, vUv).rgb;
       if (uSplit > 0.0) { vec2 k = d * uSplit; s.r = texture(uScene, vUv + k).r; s.b = texture(uScene, vUv - k).b; }
       vec3 c = s.rgb + g * uBloom; c *= 1.0 - uVig * smoothstep(0.16, 0.62, dot(d, d) * 1.35);
-      c = mix(c, uWash.rgb, uWash.a);
+      if (uWash.a > 0.0) { vec2 e = exp(-min(vUv, 1.0 - vUv) * uRes / min(uRes.x, uRes.y) * 9.0); c += uWash.rgb * uWash.a * (1.0 - (1.0 - e.x) * (1.0 - e.y)); } // light around the edge of the screen: it never covers the board
       c = clamp(neutral(c * uExp), 0.0, 1.0); c = mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
-      c += (hash(gl_FragCoord.xy + fract(uTime) * 61.0) - 0.5) * 0.014;
+      c += (hash(gl_FragCoord.xy) - 0.5) * 0.0039; // half a step of colour: too little to see, enough to keep dark fades from showing bands
       float al = mix(1.0, clamp(s.a + max(g.r, max(g.g, g.b)) * uBloom * 1.1, 0.0, 1.0), uAlpha);
       o = vec4(max(c, 0.0), al);
     }`;
@@ -211,33 +197,11 @@
     constructor(n) { this.a = new Float32Array(n); this.n = 0; }
     grow(k) { if (this.n + k > this.a.length) { const b = new Float32Array(Math.max(this.a.length * 2, this.n + k)); b.set(this.a.subarray(0, this.n)); this.a = b; } }
   }
-  /* soft clouds (r, g) and fine grain (b) that tile without a seam */
-  let noisePx = null;
-  function noise() {
-    if (noisePx) return noisePx;
-    const S = 256, r = LF.rng(4711), out = new Uint8Array(S * S * 4);
-    const cloud = (oct, base) => {
-      const v = new Float32Array(S * S); let amp = 1, tot = 0;
-      for (let o = 0, n = base; o < oct; o++, n *= 2, amp *= 0.5) {
-        const g = Float32Array.from({ length: n * n }, r); tot += amp;
-        for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
-          const fx = (x / S) * n, fy = (y / S) * n, ix = fx | 0, iy = fy | 0; let u = fx - ix, w = fy - iy; u = u * u * (3 - 2 * u); w = w * w * (3 - 2 * w);
-          const a = g[iy * n + ix], b = g[iy * n + ((ix + 1) % n)], c = g[((iy + 1) % n) * n + ix], d = g[((iy + 1) % n) * n + ((ix + 1) % n)];
-          v[y * S + x] += amp * (a + (b - a) * u + (c - a) * w + (a - b - c + d) * u * w);
-        }
-      }
-      return v.map((q) => q / tot);
-    };
-    const a = cloud(5, 8), b = cloud(4, 8), c = cloud(3, 48);
-    for (let i = 0; i < S * S; i++) { out[i * 4] = a[i] * 255; out[i * 4 + 1] = b[i] * 255; out[i * 4 + 2] = Math.max(0, Math.min(1, (c[i] - 0.5) * 1.5 + 0.5)) * 255; out[i * 4 + 3] = 255; }
-    return (noisePx = out);
-  }
-
   /* one board's share of the picture */
   class Layer {
     constructor() { this.solid = new Map(); this.holo = new Map(); this.lights = []; this.board = null; }
-    reset(o) { for (const b of this.solid.values()) b.n = 0; for (const b of this.holo.values()) b.n = 0; this.lights.length = 0; this.board = null; Object.assign(this, { z: 0, dim: 0, shadow: true, iris: null, irisC: null, stains: null, seed: 0, holoC: null }, o); return this; }
-    /* q: turn, tint: linear colour for tintable parts, flash 0-1 white, squash 0-1, ice 0-1, rise: show only below this height, ph: wing beat */
+    reset(o) { for (const b of this.solid.values()) b.n = 0; for (const b of this.holo.values()) b.n = 0; this.lights.length = 0; this.board = null; Object.assign(this, { z: 0, dim: 0, shadow: true, iris: null, irisC: null, holoC: null }, o); return this; }
+    /* q: turn, tint: linear colour for tintable parts, flash 0-1 white, or 0 to -1 lit up in its own colour, squash 0-1, ice 0-1, rise: show only below this height, ph: wing beat */
     put(m, x, y, z, s, q, tint, flash, squash, ice, rise, ph) { this.add(this.solid, m, x, y, z, s, q, tint, flash, squash, ice, rise, ph); }
     ghost(m, x, y, z, s, q, tint, alpha) { this.add(this.holo, m, x, y, z, s, q, tint, 0, 0, alpha, 0, 0); }
     add(map, m, x, y, z, s, q, tint, flash, squash, ice, rise, ph) {
@@ -265,7 +229,7 @@
       this.key = norm([-0.46, -0.56, 0.69]);
       const gl = (this.gl = cv.getContext('webgl2', { alpha: !!this.o.alpha, antialias: false, depth: false, stencil: false, premultipliedAlpha: true, powerPreference: 'high-performance', preserveDrawingBuffer: !!this.o.keep }));
       if (!gl) throw new Error('no WebGL2');
-      this.lost = false;
+      this.lost = false; this.fails = 0;
       cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; });
       cv.addEventListener('webglcontextrestored', () => { this.lost = false; this.init(); if (this.onback) this.onback(); });
       this.init();
@@ -277,8 +241,7 @@
       this.pSolid = new Prog(gl, SOLID_VS, SOLID_FS, 'solid'); this.pBoard = new Prog(gl, SOLID_VS, BOARD_FS, 'board'); this.pHolo = new Prog(gl, SOLID_VS, HOLO_FS, 'holo');
       this.pDepth = new Prog(gl, DEPTH_VS, DEPTH_FS, 'depth'); this.pBack = new Prog(gl, FULL_VS, BACK_FS, 'back'); this.pSprite = new Prog(gl, SPRITE_VS, SPRITE_FS, 'sprite');
       this.pDown = new Prog(gl, FULL_VS, DOWN_FS, 'down'); this.pUp = new Prog(gl, FULL_VS, UP_FS, 'up'); this.pFinal = new Prog(gl, FULL_VS, FINAL_FS, 'final'); this.pLabel = new Prog(gl, LABEL_VS, LABEL_FS, 'label');
-      this.noise = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.noise); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 256, 256, 0, gl.RGBA, gl.UNSIGNED_BYTE, noise()); gl.generateMipmap(gl.TEXTURE_2D);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      this.dot = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.dot); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
       this.inst = gl.createBuffer(); this.empty = gl.createVertexArray();
       const quad = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, quad); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
       const strip = (stride, parts) => { const v = gl.createVertexArray(), buf = gl.createBuffer(); gl.bindVertexArray(v); gl.bindBuffer(gl.ARRAY_BUFFER, quad); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); gl.bindBuffer(gl.ARRAY_BUFFER, buf); let o = 0; parts.forEach((n, i) => { gl.enableVertexAttribArray(i + 1); gl.vertexAttribPointer(i + 1, n, gl.FLOAT, false, stride * 4, o * 4); gl.vertexAttribDivisor(i + 1, 1); o += n; }); gl.bindVertexArray(null); return { v, buf }; };
@@ -295,6 +258,7 @@
     }
     /* w, h in real pixels */
     resize(w, h) { if (w === this.w && h === this.h && this.targets) return; this.w = w; this.h = h; this.cv.width = w; this.cv.height = h; this.dropTargets(); }
+    /* gives back null when it can't: the chip is just dropping out, or can't draw this at all. After a while of that it counts as lost, and main.js brings in the plain board */
     makeTargets() {
       const gl = this.gl, T = (this.targets = { fbo: [], tex: [], rb: [], mips: [] }), W = this.w, H = this.h;
       const tex = (w, h, half) => { const t = gl.createTexture(); T.tex.push(t); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, half ? gl.RGBA16F : gl.RGBA8, w, h); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); return t; };
@@ -310,10 +274,11 @@
         } else { T.ms = null; gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb(gl.DEPTH_COMPONENT24, 0)); }
         return good();
       };
-      if (!(build(this.half, this.cfg.msaa) || build(this.half, 0) || build(false, this.cfg.msaa) || build(false, 0))) throw new Error('no picture buffer');
+      const giveUp = () => { this.dropTargets(); if (++this.fails > 40) this.lost = true; return null; };
+      if (!(build(this.half, this.cfg.msaa) || build(this.half, 0) || build(false, this.cfg.msaa) || build(false, 0))) return giveUp();
       let w = W, h = H;
-      for (let i = 0; i < this.cfg.bloom; i++) { w = Math.max(2, w >> 1); h = Math.max(2, h >> 1); const t = tex(w, h, this.half); let f = fbo(t); if (!good()) { this.half = false; this.dropTargets(); return this.makeTargets(); } T.mips.push({ t, f, w, h }); if (Math.min(w, h) < 12) break; }
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      for (let i = 0; i < this.cfg.bloom; i++) { w = Math.max(2, w >> 1); h = Math.max(2, h >> 1); const t = tex(w, h, this.half); let f = fbo(t); if (!good()) { if (!this.half) return giveUp(); this.half = false; this.dropTargets(); return this.makeTargets(); } T.mips.push({ t, f, w, h }); if (Math.min(w, h) < 12) break; }
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null); this.fails = 0;
       return T;
     }
     shadowMap(i) {
@@ -396,7 +361,8 @@
     render() {
       const gl = this.gl;
       if (this.lost || gl.isContextLost()) return;
-      const T = this.targets || this.makeTargets(), look = this.look, cam = this.cam, layers = this.layers.slice(0, this.nL), one = [0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0];
+      const T = this.targets || this.makeTargets(); if (!T) return;
+      const look = this.look, cam = this.cam, layers = this.layers.slice(0, this.nL), one = [0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0];
       // every model's places, in one go
       let n = INST;
       for (const L of layers) { this.each(L.solid, (m, b) => { b.off = n; n += b.n; }); this.each(L.holo, (m, b) => { b.off = n; n += b.n; }); }
@@ -414,7 +380,7 @@
         if (!bound) { gl.useProgram(this.pDepth.p); gl.uniformMatrix4fv(this.pDepth.u.uSM, false, this.sm); gl.uniform1f(this.pDepth.u.uTime, look.t); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.6, 2.5); bound = true; }
         gl.bindFramebuffer(gl.FRAMEBUFFER, L.sh.fbo); gl.viewport(0, 0, L.sh.S, L.sh.S); gl.clear(gl.DEPTH_BUFFER_BIT);
         if (L.board) this.drawBatch(L.board, 0, 1);
-        this.each(L.solid, (m, b) => this.drawBatch(m, b.off, b.n / INST));
+        this.each(L.solid, (m, b) => { if (!m.airy) this.drawBatch(m, b.off, b.n / INST); });
       });
       if (bound) gl.disable(gl.POLYGON_OFFSET_FILL);
 
@@ -425,7 +391,6 @@
         gl.uniform2f(P.u.uMid, look.mid[0], this.h - look.mid[1]); gl.uniform1f(P.u.uTile, look.tile); gl.uniform1f(P.u.uTime, look.t); gl.uniform3fv(P.u.uTint, look.tint); gl.uniform1f(P.u.uGlow, look.glow);
         gl.drawArrays(gl.TRIANGLES, 0, 3); gl.enable(gl.DEPTH_TEST); gl.depthMask(true);
       }
-      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.noise);
       const setup = (P, L) => {
         const u = P.u, max = this.cfg.lights; gl.useProgram(P.p);
         gl.uniformMatrix4fv(u.uVP, false, cam.vp); gl.uniform1f(u.uZ, L.z); gl.uniform1f(u.uTime, look.t); gl.uniform3f(u.uEye, cam.eye[0], cam.eye[1], cam.eye[2] - L.z);
@@ -433,7 +398,7 @@
         if (u.uHolo) gl.uniform4fv(u.uHolo, L.holoC || [0, 0, 0, 0]);
         if (u.uKey) {
           gl.uniform3fv(u.uKey, this.key); gl.uniform3f(u.uKeyC, 2.05, 1.98, 1.86); gl.uniform3f(u.uSky, 0.66, 0.72, 0.86); gl.uniform3f(u.uGnd, 0.20, 0.21, 0.26);
-          gl.uniform3fv(u.uFog, look.fog || [0.006, 0.007, 0.0095]); gl.uniform1f(u.uDim, L.dim); gl.uniform1i(u.uNoise, 1); gl.uniform1i(u.uShadow, 2);
+          gl.uniform3fv(u.uFog, look.fog || [0.006, 0.007, 0.0095]); gl.uniform1f(u.uDim, L.dim); gl.uniform1i(u.uShadow, 2);
           gl.uniform1f(u.uShOn, L.sh ? 1 : 0); gl.uniform1f(u.uShPx, L.sh ? 1 / L.sh.S : 0); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, L.sh ? L.sh.tex : this.blankShadow());
           gl.uniform4fv(u.uIris, L.iris || [0, 0, 0, 0]); gl.uniform3fv(u.uIrisC, L.irisC || [0, 0, 0]);
         }
@@ -441,7 +406,7 @@
         if (k) { const p = new Float32Array(k * 4), c = new Float32Array(k * 3); if (L.lights.length > max) L.lights.sort((a, b) => b[5] * b[3] - a[5] * a[3]); for (let i = 0; i < k; i++) { const q = L.lights[i]; p[i * 4] = q[0]; p[i * 4 + 1] = q[1]; p[i * 4 + 2] = q[2]; p[i * 4 + 3] = 1 / (q[3] * q[3]); c[i * 3] = q[4][0] * q[5]; c[i * 3 + 1] = q[4][1] * q[5]; c[i * 3 + 2] = q[4][2] * q[5]; } gl.uniform4fv(u.uLP, p); gl.uniform3fv(u.uLC, c); }
       };
       for (const L of layers) {
-        if (L.board) { setup(this.pBoard, L); const u = this.pBoard.u, s = L.stains || [[0.1, 0.1, 0.1], [0.1, 0.1, 0.1], [0.1, 0.1, 0.1]]; gl.uniform3fv(u.uSt0, s[0]); gl.uniform3fv(u.uSt1, s[1]); gl.uniform3fv(u.uSt2, s[2]); gl.uniform1f(u.uSeed, L.seed); this.drawBatch(L.board, 0, 1); }
+        if (L.board) { setup(this.pBoard, L); this.drawBatch(L.board, 0, 1); }
         let ready = false; this.each(L.solid, (m, b) => { if (!ready) { setup(this.pSolid, L); ready = true; } this.drawBatch(m, b.off, b.n / INST); });
       }
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -463,15 +428,15 @@
       for (let i = M.length - 1; i > 0; i--) { const m = M[i], t = M[i - 1]; gl.bindFramebuffer(gl.FRAMEBUFFER, t.f); gl.viewport(0, 0, t.w, t.h); gl.bindTexture(gl.TEXTURE_2D, m.t); gl.uniform2f(U.u.uTexel, 1 / m.w, 1 / m.h); gl.drawArrays(gl.TRIANGLES, 0, 3); }
       gl.disable(gl.BLEND);
 
-      // finish: glow, colour, vignette, grain
+      // finish: glow, colour, vignette
       const P = this.pFinal; gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, this.w, this.h); gl.useProgram(P.p);
       gl.bindTexture(gl.TEXTURE_2D, T.sceneT); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, M[0].t);
-      gl.uniform1i(P.u.uScene, 0); gl.uniform1i(P.u.uGlowT, 1); gl.uniform1f(P.u.uBloom, look.bloom / M.length); gl.uniform1f(P.u.uVig, look.vig); gl.uniform1f(P.u.uExp, look.exp); gl.uniform1f(P.u.uSplit, look.split); gl.uniform1f(P.u.uTime, look.t); gl.uniform1f(P.u.uAlpha, this.o.alpha ? 1 : 0); gl.uniform4fv(P.u.uWash, look.wash);
+      gl.uniform1i(P.u.uScene, 0); gl.uniform1i(P.u.uGlowT, 1); gl.uniform1f(P.u.uBloom, look.bloom / M.length); gl.uniform1f(P.u.uVig, look.vig); gl.uniform1f(P.u.uExp, look.exp); gl.uniform1f(P.u.uSplit, look.split); gl.uniform1f(P.u.uTime, look.t); gl.uniform1f(P.u.uAlpha, this.o.alpha ? 1 : 0); gl.uniform4fv(P.u.uWash, look.wash); gl.uniform2f(P.u.uRes, this.w, this.h);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
 
       // labels and health bars, sharp on top
       if (this.labels.n) {
-        const V = this.vLabel; gl.useProgram(this.pLabel.p); gl.uniform2f(this.pLabel.u.uRes, this.w, this.h); gl.uniform1i(this.pLabel.u.uTex, 0); gl.activeTexture(gl.TEXTURE0); if (this.atlas) gl.bindTexture(gl.TEXTURE_2D, this.atlas.t); else gl.bindTexture(gl.TEXTURE_2D, this.noise);
+        const V = this.vLabel; gl.useProgram(this.pLabel.p); gl.uniform2f(this.pLabel.u.uRes, this.w, this.h); gl.uniform1i(this.pLabel.u.uTex, 0); gl.activeTexture(gl.TEXTURE0); if (this.atlas) gl.bindTexture(gl.TEXTURE_2D, this.atlas.t); else gl.bindTexture(gl.TEXTURE_2D, this.dot);
         gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.bindVertexArray(V.v); gl.bindBuffer(gl.ARRAY_BUFFER, V.buf); gl.bufferData(gl.ARRAY_BUFFER, this.labels.a.subarray(0, this.labels.n), gl.DYNAMIC_DRAW);
         gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.labels.n / LAB); gl.disable(gl.BLEND);
       }
@@ -480,7 +445,7 @@
     drawSprites(F, look) {
       if (!F.n) return;
       const gl = this.gl, P = this.pSprite, V = this.vSprite; gl.useProgram(P.p); gl.depthMask(false);
-      gl.uniformMatrix4fv(P.u.uVP, false, this.cam.vp); gl.uniform1i(P.u.uNoise, 1); gl.uniform1f(P.u.uTime, look.t);
+      gl.uniformMatrix4fv(P.u.uVP, false, this.cam.vp); gl.uniform1f(P.u.uTime, look.t);
       gl.bindVertexArray(V.v); gl.bindBuffer(gl.ARRAY_BUFFER, V.buf); gl.bufferData(gl.ARRAY_BUFFER, F.a.subarray(0, F.n), gl.DYNAMIC_DRAW);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, F.n / SPR); gl.depthMask(true);
     }
