@@ -21,6 +21,7 @@
         }
         for (const id in d.runs) if (!LF.mapById(id) || !Array.isArray(obj(d.runs[id]).towers)) delete d.runs[id];
         if (!d.runs[d.lastRun]) d.lastRun = newestRun(d.runs);
+        for (const n of LF.RESEARCH) if (n.kind === 'fork' && d.research[n.id] > 0 && !n.options.some((o) => o.id === d.forks[n.id])) d.forks[n.id] = n.options[0].id; // a choice that got lost
       }
       this.data = d;
       return d;

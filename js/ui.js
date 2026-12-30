@@ -58,7 +58,7 @@
   const snug = (LF.snug = (el, keep) => {
     if (!el || el.classList.contains('off')) return;
     const c = el.classList, q = el.querySelector(':scope > .in') || el;
-    if (!keep) c.remove('snug', 'snug2');
+    if (!keep) { c.remove('snug', 'snug2'); el.style.minHeight = ''; } // (the research panel holds its height while you buy)
     for (const k of ['snug', 'snug2']) { if (q.scrollHeight <= q.clientHeight + 1) return; c.add(k); }
   });
 

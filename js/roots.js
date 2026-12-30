@@ -3,18 +3,24 @@
 (function (LF) {
   'use strict';
   const A = LF.Art, Save = LF.Save, TAU = Math.PI * 2;
-  const BY = [172, 462, 752, 942, 1062, 1182, 1302, 1422]; // where each band starts; the last one is where they end
-  const W = 1440, CORE = { x: 720, y: 72 }, END = { x: 720, y: 1486 }, GAP = 30, SIDE = 60, X0 = -SIDE - 90, X1 = W + SIDE + 90;
+  const BY = [346, 346, 212, 120, 120, 120, 120].reduce((a, h) => a.concat(a[a.length - 1] + h), [172]); // where each band starts; the last one is where they end
+  const W = 1440, CORE = { x: 720, y: 72 }, END = { x: 720, y: BY[7] + 64 }, GAP = 30, SIDE = 60, X0 = -SIDE - 90, X1 = W + SIDE + 90;
   const STONE = ['#2c3550', '#223a47', '#322a4b', '#1b2230', '#1a1e30', '#1d182e', '#251828'];
   const rootOf = (id) => LF.ROOTS.find((r) => r.id === id);
   const pos = new Map();
   for (const n of LF.RESEARCH) {
     const two = LF.RESEARCH.some((m) => m.root === n.root && m.band === n.band && m.row === 2);
-    pos.set(n.id, { x: rootOf(n.root).x + n.dx * 1.18, y: BY[n.band - 1] + (!two ? 104 : n.row === 1 ? 66 : 186) });
+    pos.set(n.id, { x: rootOf(n.root).x + n.dx * 1.09, y: BY[n.band - 1] + (two && n.row === 2 ? 232 : 92) });
   }
-  const P = (LF.Roots = { W, H: 1570, CORE, rootOf, pos: (n) => pos.get(n.id) });
+  const P = (LF.Roots = { W, H: BY[7] + 148, CORE, rootOf, pos: (n) => pos.get(n.id) });
   /* the tower whose kills count towards mastery, for the nodes that show it (Frost and Anchor never get a kill) */
   P.TOWER = { pulseDmg: 'pulse', sniper: 'sniper', mortar: 'mortar', arc: 'arc', flak: 'flak', drill: 'drill' };
+  /* what stands on a node: the thing it builds a piece at a time (works.js), or the tower or ability it unlocks. A fork has two: you pick one */
+  P.thing = function (n) {
+    if (n.kind === 'unlock') { const [k, id] = n.unlock.split(':'); return k === 'tower' ? { type: id } : { prop: id }; }
+    if (n.kind === 'fork') return { work: LF.nodeLevel(n.id) ? Save.data.forks[n.id] || n.options[0].id : n.options.map((q) => q.id) };
+    return { work: n.id, max: n.max };
+  };
 
   /* ---------- pictures ---------- */
   const imgs = new Map(), sprites = new Map();
@@ -115,10 +121,12 @@
   const slant = (c, x, y, w, h, s, col) => face(c, [[x + s, y], [x + w, y], [x + w - s, y + h], [x, y + h]], col);
   const ink = (col) => { const c = LF.rgb(col); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2] > 0.4 ? '#161006' : '#ffffff'; };
 
-  /* one node with its price and name. q: pixels per unit; k: zoom, so the writing never gets too small */
-  function paintNode(c, n, st, lv, q, k) {
+  /* one node with its price and name. q: pixels per unit; k: zoom, so the writing never gets too small.
+     bare: only the writing, because a picture of the real thing goes under it. Without 3D it's a gem with a sign on it instead */
+  function paintNode(c, n, st, lv, q, k, bare) {
     const col = rootOf(n.root).color, on = lv > 0, dark = st === 'locked', buy = st === 'avail' || st === 'done+', max = st === 'max', px = (s, m) => Math.max(s, m / k);
-    if (n.kind === 'unlock') {
+    if (bare) { /* see shot() */ }
+    else if (n.kind === 'unlock') {
       const type = n.unlock.split(':')[1], tower = n.unlock.startsWith('tower:');
       plinth(c, dark ? '#4a5365' : on || buy ? col : A.mix(col, '#3a4150', 0.5), on, dark);
       stand(c, tower ? 't_' + type : PROP[type], tower ? 82 : 74, tower ? 30 : 28, q, dark ? 'rgba(12,15,21,.8)' : st === 'reach' ? 'rgba(20,24,32,.46)' : '');
@@ -135,26 +143,48 @@
         [0, 1].forEach((h) => { const cc = pick === h ? col : on ? A.mix(col, '#232833', 0.72) : body, s = h ? 1 : -1; c.save(); c.beginPath(); c.rect(h ? 1.8 : -40, -40, 38.2, 80); c.clip(); gem(c, 8, g + 3, RIM, cc, 0.7); c.restore(); mark(h ? 'blast' : n.glyph, s * 12.5, 0, g * 0.98, pick === h ? ink(col) : gi); });
       }
     }
-    const tw = P.TOWER[n.id]; if (tw && (on || n.id === 'pulseDmg')) { const tier = LF.masteryTier(Save.data.kills[tw]); for (let i = 0; i < 3; i++) { const y = 12 - i * 13; face(c, [[46, y - 6.5], [52.5, y], [46, y + 6.5], [39.5, y]], '#07090d'); face(c, [[46, y - 4.6], [50.6, y], [46, y + 4.6], [41.4, y]], i < tier ? '#ffc52e' : '#39414f'); } }
+    const low = bare ? 12 : 0, mx = !bare ? 46 : n.dx < 0 || /^(sniper|flak)$/.test(n.id) ? -53 : 53, tw = P.TOWER[n.id]; /* on the side where nothing sticks out */ if (tw && (on || n.id === 'pulseDmg')) { const tier = LF.masteryTier(Save.data.kills[tw]); for (let i = 0; i < 3; i++) { const y = 12 - i * 13; face(c, [[mx, y - 6.5], [mx + 6.5, y], [mx, y + 6.5], [mx - 6.5, y]], '#07090d'); face(c, [[mx, y - 4.6], [mx + 4.6, y], [mx, y + 4.6], [mx - 4.6, y]], i < tier ? '#ffc52e' : '#39414f'); } }
     // what the next step costs: gold when you can pay for it
-    let y = 40;
+    let y = bare ? 44 : 40;
     if (!max && !dark) {
-      const cost = LF.researchCost(n, lv), txt = LF.fmt(cost.n), f = px(13, 11), h = f + 4.5, pic = img('r_' + cost.res); c.font = `700 ${f}px ${A.FONT_NUM}`; const w = c.measureText(txt).width + f + 15, x = -w / 2;
-      slant(c, x - 1.5, 23.5, w + 3, h + 3, 6, '#07090d'); slant(c, x, 25, w, h, 5.5, buy ? '#ffc52e' : '#252b37'); if (buy) slant(c, x, 25, 14, h, 5.5, 'rgba(255,255,255,.4)');
-      if (pic) { c.globalAlpha = buy ? 1 : 0.7; c.drawImage(pic, x + 7, 25 + (h - f - 2) / 2, f + 2, f + 2); c.globalAlpha = 1; }
-      c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillStyle = buy ? '#1c1300' : '#aeb7c7'; c.fillText(txt, x + f + 10, 25 + h / 2 + f * 0.06); y = 25 + h + 3;
+      const cost = LF.researchCost(n, lv), txt = LF.fmt(cost.n), f = px(13, 11), h = f + 4.5, y0 = 25 + low, pic = img('r_' + cost.res); c.font = `700 ${f}px ${A.FONT_NUM}`; const w = c.measureText(txt).width + f + 15, x = -w / 2;
+      slant(c, x - 1.5, y0 - 1.5, w + 3, h + 3, 6, '#07090d'); slant(c, x, y0, w, h, 5.5, buy ? '#ffc52e' : '#252b37'); if (buy) slant(c, x, y0, 14, h, 5.5, 'rgba(255,255,255,.4)');
+      if (pic) { c.globalAlpha = buy ? 1 : 0.7; c.drawImage(pic, x + 7, y0 + (h - f - 2) / 2, f + 2, f + 2); c.globalAlpha = 1; }
+      c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillStyle = buy ? '#1c1300' : '#aeb7c7'; c.fillText(txt, x + f + 10, y0 + h / 2 + f * 0.06); y = y0 + h + 3;
     }
     if (k > 0.56) {
       const f = px(13.5, 12), h = f + 2.5, rows = n.dx && n.name.includes(' ') ? n.name.split(' ') : [n.name]; c.font = `600 ${f}px ${A.FONT_NUM}`; const w = Math.max(...rows.map((q) => c.measureText(q).width)) + 14;
-      slant(c, -w / 2, y, w, h * rows.length + 2, 4, 'rgba(7,9,13,.78)'); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = on || buy ? '#ffffff' : dark ? '#7a8497' : '#c6cedb'; rows.forEach((q, i) => c.fillText(q, 0, y + 1 + h * (i + 0.5) + f * 0.05));
+      slant(c, -w / 2, y, w, h * rows.length + 2, 4, 'rgba(7,9,13,.78)'); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = bare && max && n.max > 1 ? '#ffd257' : on || buy ? '#ffffff' : dark ? '#7a8497' : '#c6cedb'; rows.forEach((q, i) => c.fillText(q, 0, y + 1 + h * (i + 0.5) + f * 0.05));
     }
   }
-  const SW = 156, SH = 150, SX = 78, SY = 56; // room for a node, its price and its name
-  function sprite(n, v) {
-    const st = LF.nodeState(n), lv = LF.nodeLevel(n.id), key = `${st}|${lv}|${Save.data.forks[n.id] || ''}|${v.ss.toFixed(3)}|${v.sk.toFixed(3)}`;
+  const SW = 156, SH = 156, SX = 78, SY = 56; // room for a node, its price and its name
+  function sprite(n, v, bare) {
+    const st = LF.nodeState(n), lv = LF.nodeLevel(n.id), key = `${st}|${lv}|${Save.data.forks[n.id] || ''}|${v.ss.toFixed(3)}|${v.sk.toFixed(3)}|${bare}`;
     let s = sprites.get(n.id);
-    if (!s || s.key !== key) { const q = Math.min(3.2, v.ss), c = A.canvas(SW * q, SH * q), x = c.getContext('2d'); x.scale(q, q); x.translate(SX, SY); paintNode(x, n, st, lv, q, v.sk); s = { key, c, st, lv }; sprites.set(n.id, s); }
+    if (!s || s.key !== key) { const q = Math.min(3.2, v.ss), c = A.canvas(SW * q, SH * q), x = c.getContext('2d'); x.scale(q, q); x.translate(SX, SY); paintNode(x, n, st, lv, q, v.sk, bare); s = { key, c, st, lv }; sprites.set(n.id, s); }
     return s;
+  }
+
+  /* ---------- the real thing on every node: a picture of it as it is now, taken by the stage in hero.js ---------- */
+  const PW = 124, PH = 132, PX = 62, PY = 86, shots = new Map(); // how much room it gets, and where in that the middle of the stone is
+  const ORDER = LF.RESEARCH.slice().sort((a, b) => { const p = pos.get(a.id), q = pos.get(b.id); return p.y * 2 + Math.abs(p.x - CORE.x) - q.y * 2 - Math.abs(q.x - CORE.x); }); // from the core outwards
+  const lvOf = (n, v) => (v.built && v.built.id === n.id ? v.built.lv : LF.nodeLevel(n.id)); // while the pieces go on, as many as you have seen land
+  function shot(n, v) {
+    const lv = lvOf(n, v), st = LF.nodeState(n), q = Math.max(1, Math.min(3.2, v.ss)), s = shots.get(n.id), key = `${lv || st}|${Save.data.forks[n.id] || ''}`;
+    if (s && s.key === key && s.q > q * 0.93 && s.q < q * 1.5 && (!s.rough || LF.Hero.on)) return false;
+    const c = A.canvas(PW * q, PH * q), dark = !lv && st === 'locked', got = LF.Hero.photo(c, Object.assign({ color: rootOf(n.root).color, lv: dark ? n.max : lv, dark, ghost: lv || dark ? 0 : st === 'avail' ? 0.85 : 0.6 }, P.thing(n)), q, PX, PY);
+    if (!got) return false;
+    shots.set(n.id, { key, q, c, born: s ? s.born : v.t, lv, rough: got === 'rough' }); return true; // a rough one is taken again once the panel closes
+  }
+  /* a few at a time, the ones you can see first. The first time, each one arrives with a little hop.
+     P.hold: so many frames without, so that the roots themselves are on the screen before the work begins */
+  P.hold = 0;
+  function snap(v, seen) {
+    if (P.hold > 0) { P.hold--; P.moving = true; return; }
+    let n = 0; const t0 = performance.now();
+    for (const q of ORDER) if (seen(q) && shot(q, v) && (++n > 1 || performance.now() - t0 > 7)) break;
+    if (!n) for (const q of ORDER) if (!seen(q) && shot(q, v)) { n++; break; } // the rest one by one
+    P.moving = n > 0;
   }
 
   /* ---------- drawn once: the stone, the crystals in it, and every channel cut into it ---------- */
@@ -219,7 +249,8 @@
 
   /* ---------- drawn every time ---------- */
   const toned = new Map(), tones = (h) => { let q = toned.get(h); if (!q) toned.set(h, (q = [A.shade(h, -0.3), h, A.shade(h, 0.6)])); return q; };
-  /* v: { k, ox, oy, d (pixels per screen pixel), vw, vh, top, left, t, ss, sk (the size nodes are drawn at), sel, pops, still } */
+  /* v: { k, ox, oy, d (pixels per screen pixel), vw, vh, top, left, t, ss, sk (the size nodes are drawn at), sel, pops, still,
+     built (a node whose pieces are going on: { id, lv }), hop (one that just got a piece: { id, t }) } */
   P.draw = function (c, v) {
     const { k, ox, oy, d, t } = v, vx0 = -ox / k, vx1 = (v.vw - ox) / k, vy0 = (v.top - 20 - oy) / k, vy1 = (v.vh - oy) / k, open = LF.BANDS.map((_, i) => LF.bandOpen(i + 1)), full = W + SIDE * 2;
     c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; c.fillStyle = '#06080c'; c.fillRect(0, 0, Math.ceil(v.vw * d), Math.ceil(v.vh * d));
@@ -250,12 +281,24 @@
     if (cr && vy0 < 160) c.drawImage(cr, CORE.x - 66, CORE.y - 66 + bob, 132, 132);
     if (vy0 < BY[0] + 30) { c.font = `700 ${Math.max(16, 13 / k)}px ${A.FONT_NUM}`; for (const r of LF.ROOTS) { const b = pos.get(LF.RESEARCH.find((n) => n.root === r.id && !n.parents.length).id), w = c.measureText(r.name).width; slant(c, b.x + 11, BY[0] + 1, w + 18, 21, 5, 'rgba(7,9,13,.8)'); c.fillStyle = r.color; c.fillText(r.name, b.x + 20, BY[0] + 12.5); } }
 
-    for (const n of LF.RESEARCH) {
-      const p = pos.get(n.id); if (p.x < vx0 - 80 || p.x > vx1 + 80 || p.y < vy0 - 90 || p.y > vy1 + 60) continue;
-      const s = sprite(n, v), col = rootOf(n.root).color, sel = v.sel === n.id;
-      if (sel || s.st === 'avail' || s.st === 'done+') { c.globalCompositeOperation = 'lighter'; glow(c, p.x, p.y, sel ? 96 : 66, sel ? col : '#ffc52e', sel ? 0.6 : v.still ? 0.2 : 0.16 + 0.12 * Math.sin(t * 2.6 + p.x)); c.globalCompositeOperation = 'source-over'; }
-      c.drawImage(s.c, p.x - SX, p.y - SY, SW, SH);
-      if (sel) { const q = 45 + (v.still ? 0 : Math.sin(t * 5) * 1.6), l = 13; c.lineWidth = 3; c.strokeStyle = '#ffffff'; for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { c.beginPath(); c.moveTo(p.x + a * q, p.y + b * (q - l)); c.lineTo(p.x + a * q, p.y + b * q); c.lineTo(p.x + a * (q - l), p.y + b * q); c.stroke(); } }
+    const real = LF.Hero.can(), seen = (n) => { const p = pos.get(n.id); return p.x > vx0 - 80 && p.x < vx1 + 80 && p.y > vy0 - 90 && p.y < vy1 + 68; };
+    if (real) snap(v, seen); else P.moving = false;
+    // the writing goes on after all the pictures, so the one below never covers a name
+    const near = LF.RESEARCH.filter(seen), up = real ? 8 : 0;
+    for (const n of near) {
+      const p = pos.get(n.id), s = sprite(n, v, real), col = rootOf(n.root).color, sel = v.sel === n.id;
+      if (sel || s.st === 'avail' || s.st === 'done+') { c.globalCompositeOperation = 'lighter'; glow(c, p.x, p.y - up, sel ? 96 : 66 + up, sel ? col : '#ffc52e', sel ? 0.6 : v.still ? 0.2 : 0.16 + 0.12 * Math.sin(t * 2.6 + p.x)); c.globalCompositeOperation = 'source-over'; }
+      const ph = real && shots.get(n.id);
+      if (ph) {
+        const e = v.still ? 1 : (t - ph.born) / 0.42, hop = v.hop && v.hop.id === n.id && !v.still ? v.hop.t / 0.5 : 1; let sx = 1, sy = 1, base = 34;
+        if (e < 1) { P.moving = true; const z = 1 - e; sx = sy = 1 + 2.4 * -z * z * z + 1.4 * z * z; c.globalAlpha = Math.min(1, e * 4); base = 6; }
+        if (hop < 1) { const z = (1 - hop) * (1 - hop) * Math.cos(hop * 13); sx *= 1 + 0.15 * z; sy *= 1 - 0.2 * z; }
+        c.drawImage(ph.c, p.x - PX * sx, p.y + base - (PY - 4 + base) * sy, PW * sx, PH * sy); c.globalAlpha = 1;
+      }
+    }
+    for (const n of near) {
+      const p = pos.get(n.id); c.drawImage(sprite(n, v, real).c, p.x - SX, p.y - SY, SW, SH);
+      if (v.sel === n.id) { const q = 45 + up * 0.75 + (v.still ? 0 : Math.sin(t * 5) * 1.6), l = 13, py = p.y - up; c.lineWidth = 3; c.strokeStyle = '#ffffff'; for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { c.beginPath(); c.moveTo(p.x + a * q, py + b * (q - l)); c.lineTo(p.x + a * q, py + b * q); c.lineTo(p.x + a * (q - l), py + b * q); c.stroke(); } }
     }
     // the moment you buy one
     c.globalCompositeOperation = 'lighter';

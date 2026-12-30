@@ -2,7 +2,7 @@
 window.LF = window.LF || {};
 (function (LF) {
   'use strict';
-  LF.VERSION = '1.2.0';
+  LF.VERSION = '1.3.0';
   LF.LAYER_COLORS = ['#f2dfb4', '#3ed3e2', '#b67dff', '#ff7aa8'];
   LF.LAYER_TINTS = ['#7f93c4', '#2fd3e6', '#a86bff', '#ff6a9e']; // a little of this goes into each layer's stone
   LF.layerNames = (n) => (n === 1 ? ['Top'] : n === 2 ? ['Top', 'Bottom'] : ['Top', 'Middle', 'Bottom']);
@@ -229,7 +229,7 @@ window.LF = window.LF || {};
     U('mortar', 'blast', 1, 1, 0, 'Mortar', 'tower:mortar', 150, 'cannon', [], 'Unlocks the Mortar tower: shells that hit groups.'),
     S('mortarDmg', 'blast', 1, 2, 0, 'Mortar damage', 15, 6, '%', 'cannon', ['mortar'], 'Mortar shells hit harder.'),
     S('blastRadius', 'blast', 2, 1, 0, 'Blast radius', 10, 4, '%', 'blast', ['mortarDmg'], 'Bigger explosions.'),
-    F('mortarFork', 'blast', 3, 1, 0, 'Mortar shells', [{ id: 'cluster', name: 'Cluster', desc: 'Each shell splits into 3 small blasts.' }, { id: 'burn', name: 'Burn', desc: 'Shells leave fire on the ground for 2.5 s.' }], 220, 'cannon', ['blastRadius'], 'Pick how Mortar shells behave. Swap for free between levels.'),
+    F('mortarFork', 'blast', 3, 1, 0, 'Mortar shells', [{ id: 'cluster', name: 'Cluster', desc: 'Each shell splits into 3 small blasts.' }, { id: 'burn', name: 'Burn', desc: 'Shells leave fire on the ground for 2.5\u00a0s.' }], 220, 'cannon', ['blastRadius'], 'Pick how Mortar shells behave. Swap for free between levels.'),
     // Depth
     S('fallDmg', 'depth', 1, 1, 0, 'Fall damage', 20, 1, '%', 'fall', [], 'Enemies lose health for every layer they fall.'),
     U('drill', 'depth', 2, 1, -44, 'Drill', 'tower:drill', 160, 'drill', ['fallDmg'], 'Unlocks the Drill: fires down at the layer below.'),
@@ -250,10 +250,10 @@ window.LF = window.LF || {};
     S('tracking', 'air', 3, 1, 0, 'Tracking', 10, 3, '%', 'm_search', ['flakRange'], 'Every tower deals more damage to flyers.'),
     // Abilities
     S('energy', 'abil', 1, 1, 0, 'Energy regen', 10, 6, '%', 'energy', [], 'Ability energy comes back faster.'),
-    U('freeze', 'abil', 1, 2, -44, 'Freeze', 'ability:freeze', 120, 'freezing', ['energy'], 'Unlocks Freeze: stops a whole layer for 3 s.'),
+    U('freeze', 'abil', 1, 2, -44, 'Freeze', 'ability:freeze', 120, 'freezing', ['energy'], 'Unlocks Freeze: stops a whole layer for 3\u00a0s.'),
     S('strikeDmg', 'abil', 1, 2, 44, 'Strike damage', 10, 10, '%', 'fireball', ['energy'], 'Strike hits harder.'),
-    U('seal', 'abil', 2, 1, 0, 'Seal', 'ability:seal', 140, 'seal', ['freeze'], 'Unlocks Seal: closes a shaft for 6 s.'),
-    U('collapse', 'abil', 3, 1, 0, 'Collapse', 'ability:collapse', 260, 'collapse', ['seal'], 'Unlocks Collapse: every tower hits every layer for 6 s.'),
+    U('seal', 'abil', 2, 1, 0, 'Seal', 'ability:seal', 140, 'seal', ['freeze'], 'Unlocks Seal: closes a shaft for 6\u00a0s.'),
+    U('collapse', 'abil', 3, 1, 0, 'Collapse', 'ability:collapse', 260, 'collapse', ['seal'], 'Unlocks Collapse: every tower hits every layer for 6\u00a0s.'),
   ];
   LF.research = (id) => LF.RESEARCH.find((n) => n.id === id);
   /* How much each one helps a typical run. Used for the "Good next step" tip; tools/career.py checks the advice works. */

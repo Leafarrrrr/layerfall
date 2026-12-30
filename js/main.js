@@ -38,8 +38,8 @@
     window.addEventListener('orientationchange', () => setTimeout(onResize, 250));
     if (window.visualViewport) window.visualViewport.addEventListener('resize', onResize);
     requestAnimationFrame(loop);
-    // while you look at the menu: the stage for the panels, then the stone behind the research roots
-    setTimeout(() => LF.Hero.warm(), 1300); setTimeout(() => LF.Roots.prepare(), 2300);
+    // while you look at the menu: the stage for the panels, the stone behind the research roots, then what stands on them
+    setTimeout(() => LF.Hero.warm(), 1300); setTimeout(() => LF.Roots.prepare(), 2300); setTimeout(() => { if (LF.Hero.can()) LF.warmWorks(); }, 2700);
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
   }
   // research has its own canvas and draws at half speed unless you're moving it; the 3D stage in a panel turns at full speed

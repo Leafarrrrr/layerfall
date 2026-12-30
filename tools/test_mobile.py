@@ -49,6 +49,20 @@ def check(name, ok, detail=""):
         print("  FAIL", name, detail)
 
 
+def launch(p):
+    """The browser. On a busy computer WebKit needs seconds for one 3D picture, so nothing gives up early."""
+    b = p.chromium.launch(channel="msedge") if args.browser == "edge" else p.webkit.launch()
+    fresh = b.new_context
+
+    def patient(**k):
+        c = fresh(**k)
+        c.set_default_timeout(180000)
+        return c
+
+    b.new_context = patient
+    return b
+
+
 def watch(pg):
     pg.on("console", lambda m: errors.append(f"{m.type}: {m.text}") if m.type in ("error", "warning") else None)
     pg.on("pageerror", lambda e: errors.append(f"pageerror: {e}"))
@@ -236,8 +250,224 @@ def whole_menu(pg, tag, inset=None):
     pg.wait_for_timeout(100)
 
 
+# research: own `part` of every level (and the two forks, or not), with plenty of crystals, and look at the roots
+OWN = """([part, forks]) => { const d = LF.Save.data; d.levels = {}; for (const m of LF.CAMPAIGN) d.levels[m.id] = { stars: 3, best: 20 }; d.forks = {}; d.research = {};
+  for (const n of LF.RESEARCH) { const l = n.kind === 'fork' && !forks ? 0 : Math.round(n.max * part); if (l) { d.research[n.id] = l; if (n.kind === 'fork') d.forks[n.id] = n.options[0].id; } }
+  d.res = { jade: 99999, cobalt: 99999, amethyst: 99999 }; LF.Save.save(); LF.App.game = null; LF.ResearchView.open(); }"""
+PANEL = """() => { const t = (id) => { const e = document.getElementById(id); return e ? e.innerText.replace(/\\s+/g, ' ').trim() : null; }, RV = LF.ResearchView, n = LF.research(RV.sel), s = document.getElementById('rsheet');
+  return { num: t('rNum') === null ? null : +t('rNum'), lit: document.querySelectorAll('#rSeg .on').length, gold: !!document.querySelector('#rSeg.max'), next: t('rNext'), val: t('rVal'), level: LF.nodeLevel(n.id), busy: !!RV.build, live: !!document.querySelector('#rbox .hero3d'), full: !!document.querySelector('#ract .full'), spare: s.scrollHeight - s.clientHeight, held: s.style.minHeight, blank: Math.round(s.getBoundingClientRect().bottom - Math.max(...[...s.children].filter((e) => e.offsetHeight).map((e) => e.getBoundingClientRect().bottom))),
+    clash: t('rNum') !== null && t('rNext') ? Math.round(s.querySelector('.big').getBoundingClientRect().bottom - s.querySelector('.nxt').getBoundingClientRect().top) : 0 }; }"""
+# how many pixels of a thing's picture change with each piece, from the side where you see that piece best
+PIECES = """() => { const out = { n: 0, want: 0, names: [], least: [1e9] }, cv = document.createElement('canvas'), w = (cv.width = 248), h = (cv.height = 264), cx = cv.getContext('2d', { willReadFrequently: true }), TURNS = [0, 1.57, 3.14, 4.71];
+  for (const n of LF.RESEARCH) { const W = n.kind === 'fork' ? null : LF.WORKS[n.id];
+    if (n.kind === 'fork') { for (const o of n.options) if (!LF.WORKS[o.id] || LF.WORKS[o.id].names.length !== 1) out.names.push(o.id); continue; }
+    if (n.kind !== 'stat') continue; out.want += n.max;
+    if (!W || W.names.length !== n.max || new Set(W.names).size !== n.max || W.names.some((q) => !q.trim())) { out.names.push(n.id); continue; }
+    const yaw = W.yaw; let was = null; const look = (lv) => TURNS.map((a) => { W.yaw = (yaw || 0) + a; LF.Hero.photo(cv, { work: n.id, lv, max: 0, color: '#ffffff' }, 2, 62, 86); return cx.getImageData(0, 0, w, h).data; });
+    for (let l = 0; l <= n.max; l++) { const now = look(l); if (was) { out.n++; const best = Math.max(...now.map((d, i) => { let c = 0; for (let j = 0; j < d.length; j += 4) if (Math.abs(d[j] - was[i][j]) + Math.abs(d[j + 1] - was[i][j + 1]) + Math.abs(d[j + 2] - was[i][j + 2]) + Math.abs(d[j + 3] - was[i][j + 3]) > 40) c++; return c; })); if (best < out.least[0]) out.least = [best, n.id, l, W.names[l - 1]]; } was = now; }
+    W.yaw = yaw; }
+  return out; }"""
+
+
+def node(pg, name, wait=350):
+    """Go to something in the roots and open its panel."""
+    pg.evaluate("(id) => LF.ResearchView.onClick('rtip', { dataset: { id } })", name)
+    pg.wait_for_timeout(wait)
+    return pg.evaluate(PANEL)
+
+
+def built(pg):
+    """Every piece you paid for is on."""
+    pg.wait_for_function("LF.ResearchView.build === null")
+    pg.wait_for_timeout(60)
+    return pg.evaluate(PANEL)
+
+
+def research(browser, phone):
+    """Every level of every piece of research bolts something onto its thing, in the panel and in the roots."""
+    c = browser.new_context(**phone)
+    q = c.new_page()
+    watch(q)
+    q.goto(URL)
+    q.wait_for_timeout(1500)
+    if not q.evaluate("LF.Hero.can()"):
+        check("research: this browser draws in 3D", False)
+    r = q.evaluate(PIECES)
+    check("research: every level has a piece with a name of its own", not r["names"] and r["n"] == r["want"] > 200, str(r))
+    check("research: and you can see each of them", r["least"][0] > 250, str(r["least"]))
+    print("  pieces:", r["n"], "hardest to see:", r["least"])
+
+    # the roots take a picture of all of them
+    q.evaluate("() => { const H = LF.Hero, f = H.photo; window.__shots = []; H.photo = (...a) => { const r = f(...a), w = a[1]; window.__shots.push({ id: String(w.work || w.type || w.prop), lv: w.lv, dark: !!w.dark, ghost: !!w.ghost, r }); return r; }; }")
+    LAST = "() => { const o = {}; for (const s of window.__shots) o[s.id] = s; return o; }"
+    q.evaluate(OWN, [0, False])
+    q.wait_for_function("window.__shots.length >= LF.RESEARCH.length && !LF.Roots.moving")
+    r = q.evaluate(LAST)
+    check("roots: a picture of every one", len(r) == q.evaluate("LF.RESEARCH.length") and all(s["r"] for s in r.values()), f"{len(r)}")
+    check("roots: a hologram of what you could build, a dark shape of what you can't yet", r["pulseDmg"]["ghost"] and not r["pulseDmg"]["dark"] and r["sniper"]["dark"], f"{r['pulseDmg']} {r['sniper']}")
+    shot(q, "28-roots-new")
+
+    names = q.evaluate("() => { const o = {}; for (const k in LF.WORKS) o[k] = LF.WORKS[k].names; return o; }")
+    top = {n["id"]: n["max"] for n in q.evaluate("LF.RESEARCH.map((n) => ({ id: n.id, max: n.max }))")}
+
+    # one level
+    r = node(q, "pulseDmg")
+    check("panel: names the first piece", r["next"] == f"First piece {names['pulseDmg'][0]}" and r["num"] == 0 and r["live"], str(r))
+    fits(q, "research, nothing built")
+    tap_sel(q, "[data-a=rbuy]", 60)
+    r = built(q)
+    check("panel: one level, one piece", r["num"] == r["lit"] == r["level"] == 1 and r["next"] == f"Next piece {names['pulseDmg'][1]}", str(r))
+    q.wait_for_function("(() => { const s = window.__shots.filter((s) => s.id === 'pulseDmg').pop(); return s.lv === 1 && !s.ghost; })()")
+    check("roots: the piece is on there too", True)
+
+    # as far as the crystals go, one piece after another
+    q.evaluate("() => { window.__seen = []; new MutationObserver(() => window.__seen.push([+document.getElementById('rNum').textContent, document.getElementById('rNext').innerText])).observe(document.getElementById('rNum'), { childList: true, characterData: true, subtree: true }); }")
+    tap_sel(q, "[data-a=rmax]", 420)
+    shot(q, "29-pieces-landing")
+    r = built(q)
+    n = top["pulseDmg"]
+    seen = q.evaluate("window.__seen.map((s) => s[0])")
+    check("panel: every level on the way lands its own piece", seen == list(range(2, n + 1)), str(seen))
+    check("panel: finished, and all gold", r["num"] == r["lit"] == r["level"] == n and r["gold"] and r["full"] and r["next"] == f"Last piece {names['pulseDmg'][-1]}", str(r))
+    q.wait_for_function("!document.getElementById('rsheet').getAnimations().length")
+    r = q.evaluate(PANEL)
+    check("panel: closes up round what is left when it's finished", r["blank"] < 20, str(r))
+    shot(q, "30-piece-by-piece-done")
+    fits(q, "research, finished")
+    q.wait_for_function("(n) => window.__shots.filter((s) => s.id === 'pulseDmg').pop().lv === n", arg=n)
+    check("roots: finished there too", True)
+    tap_sel(q, "[data-a=rclose]", 500)
+    rough = [k for k, s in q.evaluate(LAST).items() if s["r"] == "rough"]
+    check("roots: no rough pictures left once the panel is closed", not rough, str(rough))
+
+    # hurrying
+    node(q, "coins")
+    for _ in range(4):
+        q.evaluate("document.querySelector('[data-a=rbuy]').click()")
+        q.wait_for_timeout(50)
+    r = built(q)
+    check("panel: pressing four times quickly builds four pieces", r["num"] == r["lit"] == r["level"] == 4 and r["next"] == f"Next piece {names['coins'][4]}", str(r))
+    node(q, "bounty")
+    q.evaluate("document.querySelector('[data-a=rmax]').click()")
+    q.wait_for_timeout(250)
+    q.evaluate("document.querySelector('[data-a=rclose]').click()")
+    q.wait_for_function("(n) => window.__shots.filter((s) => s.id === 'bounty').pop().lv === n", arg=top["bounty"])
+    r = node(q, "bounty")
+    check("closing the panel halfway loses nothing", r["num"] == r["lit"] == r["level"] == top["bounty"] and not r["busy"], str(r))
+    node(q, "energy")
+    q.evaluate("document.querySelector('[data-a=rmax]').click()")
+    q.wait_for_timeout(200)
+    q.evaluate("LF.UI.showMenu()")
+    q.wait_for_timeout(500)
+    q.evaluate("LF.ResearchView.open()")
+    r = node(q, "energy")
+    check("nor does leaving altogether", r["num"] == r["level"] == top["energy"] and not r["busy"] and r["live"], str(r))
+    node(q, "mortar")
+    q.evaluate("document.querySelector('[data-a=rbuy]').click()")
+    r = built(q)
+    check("unlocking a tower: it stands there, ready", r["level"] == 1 and r["full"] and r["live"] and "build it now" in q.locator("#ract").inner_text(), str(r))
+    q.evaluate("document.querySelector('[data-a=rclose]').click()")
+
+    # with a keyboard
+    node(q, "flak")
+    q.evaluate("document.querySelector('[data-a=rbuy]').click()")
+    built(q)
+    node(q, "flakDmg")
+    q.focus("[data-a=rbuy]")
+    q.keyboard.press("Enter")
+    q.wait_for_timeout(120)
+    q.keyboard.press("Enter")
+    r = built(q)
+    check("with a keyboard: Enter twice is two levels", r["num"] == r["level"] == 2 and q.evaluate("document.activeElement.dataset.a") == "rbuy", str(r))
+
+    # turning the phone while the panel holds its height
+    check("panel: keeps its height while you buy", r["held"] != "", str(r))
+    q.set_viewport_size({"width": 844, "height": 390})
+    q.wait_for_function("document.getElementById('rsheet').style.minHeight === ''")
+    r = q.evaluate(PANEL)
+    check("panel: turned on its side right after buying, it fits again", r["held"] == "" and r["spare"] < 3 and r["num"] == 2, str(r))
+    fits(q, "research turned on its side")
+    q.set_viewport_size({"width": 390, "height": 844})
+    q.wait_for_timeout(500)
+
+    # the ones where you pick a way to go
+    q.evaluate(OWN, [0.5, False])
+    r = node(q, "sniperFork")
+    check("two ways to go: both stand there", r["next"] == "Pick one Pierce or Crit" and r["live"], str(r))
+    tap_sel(q, "[data-a=rbuy]", 60)
+    r = built(q)
+    check("two ways to go: the first is in use", r["next"] == f"In use {names['pierce'][0]}", str(r))
+    tap_sel(q, "[data-a=rfork][data-o=crit]", 60)
+    r = built(q)
+    check("two ways to go: and it swaps", r["next"] == f"In use {names['crit'][0]}" and q.evaluate("LF.Save.data.forks.sniperFork") == "crit", str(r))
+    q.wait_for_function("window.__shots.filter((s) => /pierce|crit/.test(s.id)).pop().id === 'crit'")
+    q.wait_for_function("!document.getElementById('rsheet').getAnimations().length")
+    r = q.evaluate(PANEL)
+    check("two ways to go: no hole where the button was", r["blank"] < 20, str(r))
+    fits(q, "research, two ways to go")
+    shot(q, "31-two-ways")
+    q.evaluate("() => { delete LF.Save.data.forks.sniperFork; delete LF.Save.data.forks.mortarFork; LF.Save.data.research.mortarFork = 1; LF.Save.save(); }")
+    q.reload()
+    q.wait_for_timeout(1500)
+    check("a choice that got lost is put right", q.evaluate("[LF.Save.data.forks.sniperFork, LF.Save.data.forks.mortarFork]") == ["pierce", "cluster"], str(q.evaluate("LF.Save.data.forks")))
+
+    # words, and no scrolling anywhere
+    q.evaluate(OWN, [0, False])
+    q.evaluate("() => { Object.assign(LF.Save.data.research, { minerSpeed: 1, arcDmg: 1 }); LF.ResearchView.open(); }")
+    a, b = node(q, "shield")["val"], node(q, "arcJumps")["val"]
+    check("one life, one jump", a == "+1 life" and b == "+1 jump", f"{a} / {b}")
+    for part in (0, 0.45, 1):
+        q.evaluate(OWN, [part, True])
+        q.wait_for_timeout(200)
+        long = [k for k in top if node(q, k, 40)["spare"] > 2]
+        check(f"research, {part:.0%} built: no panel needs scrolling", not long, str(long))
+    q.wait_for_function("!LF.Roots.moving")
+    q.evaluate("document.querySelector('[data-a=rclose]').click()")
+    q.wait_for_timeout(600)
+    shot(q, "32-roots-finished")
+    c.close()
+
+    # someone who asked for less movement
+    c = browser.new_context(**dict(phone, reduced_motion="reduce"))
+    q = c.new_page()
+    watch(q)
+    q.goto(URL)
+    q.wait_for_timeout(1500)
+    q.evaluate(OWN, [0, False])
+    node(q, "coins")
+    q.evaluate("() => { window.__seen = []; new MutationObserver(() => window.__seen.push(+document.getElementById('rNum').textContent)).observe(document.getElementById('rNum'), { childList: true, characterData: true, subtree: true }); }")
+    q.evaluate("document.querySelector('[data-a=rmax]').click()")
+    r = built(q)
+    check("less movement: all the pieces are on at once", r["num"] == r["lit"] == r["level"] == top["coins"] and q.evaluate("window.__seen") == [top["coins"]], f"{r} {q.evaluate('window.__seen')}")
+    c.close()
+
+    # the graphics chip goes away while the pieces are landing
+    c = browser.new_context(**phone)
+    q = c.new_page()
+    watch(q)
+    q.goto(URL)
+    q.wait_for_timeout(1500)
+    q.evaluate(OWN, [0, False])
+    node(q, "pulseDmg")
+    q.evaluate("document.querySelector('[data-a=rmax]').click()")
+    q.wait_for_timeout(300)
+    if q.evaluate("() => { const g = document.querySelector('.hero3d').getContext('webgl2'); window.__h = g && g.getExtension('WEBGL_lose_context'); if (!window.__h) return false; window.__h.loseContext(); return true; }"):
+        r = built(q)
+        check("chip gone while pieces land: the panel carries on with a plain picture", r["num"] == r["level"] == top["pulseDmg"] and not r["live"] and not r["busy"] and q.evaluate("!!document.querySelector('#rsheet .glyph')"), str(r))
+        r = node(q, "coins")
+        q.evaluate("document.querySelector('[data-a=rbuy]').click()")
+        r = built(q)
+        check("chip gone: research still works", r["num"] == r["lit"] == r["level"] == 1, str(r))
+        shot(q, "33-chip-gone-research")
+        q.evaluate("window.__h.restoreContext()")
+        q.wait_for_function("LF.Hero.can()")
+        r = node(q, "bounty")
+        check("chip back: the pieces are back too", r["live"], str(r))
+    c.close()
+
+
 with sync_playwright() as p:
-    browser = p.chromium.launch(channel="msedge") if args.browser == "edge" else p.webkit.launch()
+    browser = launch(p)
     phone = {k: v for k, v in p.devices["iPhone 14"].items() if k != "default_browser_type"}
     phone["viewport"] = {"width": 390, "height": 844}
     ctx = browser.new_context(**phone)
@@ -516,10 +746,12 @@ with sync_playwright() as p:
         check(f"{tag}: tower sheet is open", pg.locator("#bUp").count() == 1)
         shot(pg, f"size-{tag}-tower")
         pg.evaluate("LF.UI.showMenu(); LF.App.game = null; LF.ResearchView.open()")
-        for node in ("pulseDmg", "drill", "sniperFork"):
-            pg.evaluate("(id) => LF.ResearchView.onClick('rtip', { dataset: { id } })", node)
-            fits(pg, f"{tag} research, {node}")
-            shot(pg, f"size-{tag}-{node}")
+        for name in ("pulseDmg", "drill", "sniperFork", "blastRadius", "shield"):
+            r = node(pg, name, 60)
+            fits(pg, f"{tag} research, {name}")
+            check(f"{tag} research, {name}: needs no scrolling", r["spare"] < 3, str(r["spare"]))
+            check(f"{tag} research, {name}: the piece's name stays clear of the level", r["clash"] <= 2, str(r["clash"]))
+            shot(pg, f"size-{tag}-{name}")
 
     # ---- phones with a notch, both ways up ----
     for w, h, tag, inset in [(393, 852, "notch", (59, 0, 34, 0)), (852, 393, "notch-land", (0, 59, 21, 59)), (844, 390, "iphone14-land", (0, 47, 21, 47)), (812, 375, "mini-land", (0, 50, 21, 50))]:
@@ -550,6 +782,9 @@ with sync_playwright() as p:
         shot(pg, f"{tag}-4-research")
     notch(pg, 0, 0, 0, 0)
 
+    # ---- research: a piece for every level ----
+    research(browser, phone)
+
     # ---- phones that can't draw in 3D, and a graphics chip that drops out ----
     NO3D = "{ const g = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (k, ...a) { return /webgl/.test(k) ? null : g.call(this, k, ...a); }; }"
     FILL = """() => { LF.UI.startLevel('2.1', false); const g = LF.App.game; g.coins = 9999; for (const [t, x, y] of [['pulse', 3, 2], ['mortar', 6, 4], ['frost', 6, 6]]) g.build(t, 0, x, y); g.coins = 900; g.callNext(); }"""
@@ -576,6 +811,13 @@ with sync_playwright() as p:
     q.wait_for_timeout(300)
     q.evaluate("LF.ResearchView.onClick('rtip', { dataset: { id: 'drill' } })")
     fits(q, "no WebGL2, research")
+    q.evaluate("LF.Save.data.res.jade = 9999")
+    r = node(q, "pulseDmg")
+    check("no WebGL2: a sign instead of the thing itself", r["next"] is None and not r["live"] and q.evaluate("document.querySelector('#rsheet .glyph').width > 0"), str(r))
+    tap_sel(q, "[data-a=rmax]", 300)
+    r = q.evaluate(PANEL)
+    check("no WebGL2: research works the same", r["num"] == r["lit"] == r["level"] == 15 and r["gold"] and r["full"], str(r))
+    shot(q, "26-no-3d-research")
     c2.close()
     c2 = browser.new_context(**phone)
     q = c2.new_page()
@@ -677,10 +919,11 @@ with sync_playwright() as p:
         tap_sel(pg, "[data-a=play][data-id='1.2']", 700)
         check("plays with no internet", pg.evaluate("LF.App.game && LF.App.game.map.id") == "1.2")
         ctx.set_offline(False)
-    browser.close()
 
-print(f"{args.browser}: {passed} checks passed, {len(fails)} failed")
-for f in fails:
-    print(" -", f)
-print("console errors:", json.dumps(errors, indent=1) if errors else "none")
+    # say so first: a busy computer can take minutes to close the browser
+    print(f"{args.browser}: {passed} checks passed, {len(fails)} failed")
+    for f in fails:
+        print(" -", f)
+    print("console errors:", json.dumps(errors, indent=1) if errors else "none", flush=True)
+    browser.close()
 sys.exit(1 if fails or errors else 0)

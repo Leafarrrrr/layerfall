@@ -119,9 +119,9 @@
 .rchips::-webkit-scrollbar { display: none; }
 .rchips button { position: relative; isolation: isolate; flex: none; height: 36px; padding: 0 17px 1px; font: 700 15px var(--num); color: var(--on); } .rchips button::before { content: ''; position: absolute; inset: 0; z-index: -1; clip-path: polygon(9px 0, 100% 0, calc(100% - 9px) 100%, 0 100%); background: linear-gradient(112deg, rgba(255, 255, 255, .36) 0 18%, transparent 18.4%), linear-gradient(292deg, rgba(0, 0, 0, .24) 0 20%, transparent 20.4%), var(--c); }
 .rchips button i { display: inline-block; min-width: 19px; height: 19px; margin: 0 -5px 0 8px; padding: 0 5px; font: 700 13px/20px var(--num); text-align: center; color: #1c1300; background: #ffc52e; box-shadow: 0 0 0 2px rgba(0, 0, 0, .55); transform: skewX(-14deg); }
-.seg2 { display: flex; gap: 3px; margin: 7px 5px 4px; }
+.seg2 { display: flex; gap: 2px; margin: 7px 3px 3px 5px; }
 .seg2 i { flex: 1; height: 15px; background: rgba(0, 0, 0, .5); transform: skewX(-24deg); }
-.seg2 i.on { background: linear-gradient(90deg, var(--cl) 0 30%, var(--c) 30%); } .seg2 i.nx { background: rgba(255, 255, 255, .3); animation: nx 1.1s infinite alternate; } .seg2.max i.on { background: linear-gradient(90deg, #fff1bd 0 30%, var(--gold) 30%); }
+.seg2 i.on { background: linear-gradient(90deg, var(--cl) 0 30%, var(--c) 30%); } .seg2 i.nx { background: rgba(255, 255, 255, .3); animation: nx 1.1s infinite alternate; } .seg2 i.new { animation: lit .5s; } .seg2.max i.on { background: linear-gradient(90deg, #fff1bd 0 30%, var(--gold) 30%); }
 .forks { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
 .forks button { text-align: left; padding: 10px 12px; background: rgba(8, 10, 14, .5); border-left: 4px solid #59637a; font: 400 14px/1.35 var(--ui); color: var(--ink2); }
 .forks button b { display: block; font: 700 18px var(--num); color: #fff; margin-bottom: 3px; }
@@ -130,13 +130,13 @@
 .rtip { pointer-events: auto; position: absolute; left: calc(12px + var(--sl)); bottom: calc(80px + var(--sb)); min-height: 42px; padding: 0 17px 0 15px; display: flex; align-items: center; gap: 6px; font: 400 15px var(--ui); color: var(--ink2); --rim: var(--gold); --k: 9px; }
 .rtip b { font-weight: 600; color: var(--gold); } .rtip span { display: inline-flex; align-items: center; gap: 4px; margin-left: 4px; }
 .rplay { position: absolute; right: calc(12px + var(--sr)); bottom: calc(12px + var(--sb)); max-width: calc(100% - 24px); min-height: 54px; font-size: 20px; }
-#rsheet { bottom: calc(12px + var(--sb)); max-height: 66%; } #rsheet .rtop { display: grid; grid-template-columns: 138px minmax(0, 1fr); gap: 11px; margin-bottom: 8px; } #rsheet .hero { min-height: 132px; } #rsheet .hbox { left: -10px; right: -2px; top: -56px; bottom: -4px; }
-#rsheet .glyph { position: absolute; inset: 0 14px 0 0; margin: auto; width: 76px; height: 76px; filter: drop-shadow(0 5px 0 rgba(0, 0, 0, .28)); }
+#rsheet { bottom: calc(12px + var(--sb)); max-height: 66%; } #rsheet.fold:not(.off) { transition: transform .24s cubic-bezier(.2, 1.25, .4, 1), opacity .16s, visibility 0s, min-height .36s cubic-bezier(.4, 0, .2, 1) .5s; } #rsheet .rtop { display: grid; grid-template-columns: minmax(112px, 42%) minmax(0, 1fr); gap: 10px; } #rsheet .rt { min-width: 0; display: flex; flex-direction: column; }
+#rsheet .glyph { position: absolute; right: 24px; bottom: 16px; width: 76px; height: 76px; filter: drop-shadow(0 5px 0 rgba(0, 0, 0, .28)); }
 #rsheet .meters { margin: 2px 0 4px; } #rsheet .meters span { max-width: none; } #rsheet .meters u { height: 8px; margin-top: 4px; }
 .mast { display: flex; align-items: center; gap: 12px; margin-top: 9px; } .mast span { display: flex; gap: 5px; margin-left: 3px; } .mast i { width: 12px; height: 12px; background: rgba(0, 0, 0, .5); box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .22); transform: rotate(45deg); } .mast i.on { background: var(--gold); box-shadow: 0 0 8px rgba(255, 197, 46, .6); } .mast p { flex: 1; margin: 0; font: 400 14px/1.35 var(--ui); color: var(--ink3); } .mast b { font-weight: 600; color: var(--ink2); }
-.full { display: flex; align-items: center; gap: 8px; margin: 12px 0 2px; font: 700 18px/1.2 var(--num); color: var(--gold); } .full.lock { color: var(--ink2); }
+.full { display: flex; align-items: center; gap: 8px; margin: 12px 0 2px; font: 700 18px/1.2 var(--num); color: var(--gold); } .full.lock { color: var(--ink2); } .wait .full { visibility: hidden; } .bump .full { animation: pop .3s cubic-bezier(.2, 1.4, .4, 1); }
 #rsheet .tt { align-items: flex-start; } #rsheet .tt .kick { display: block; margin: 5px 0 2px; color: var(--cl); } #rsheet .tt div { flex: 1; } #rsheet p.d { margin: 3px 0 0; font: 400 15.5px/1.35 var(--ui); color: var(--ink2); }
-#rsheet .now { display: flex; justify-content: space-between; align-items: baseline; font: 500 15px var(--num); color: var(--ink2); } #rsheet .now b { font: 700 21px var(--num); color: #fff; } #rsheet .now em { margin-left: 7px; font: 700 21px var(--num); color: var(--green); } .bump #rsheet .now b, #rsheet.bump .now b { display: inline-block; animation: bump .4s; }
+#rsheet .now { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 7px; margin-top: auto; padding: 5px 0 0 2px; font: 700 21px/1.1 var(--num); } #rsheet .now b { color: #fff; } #rsheet .now em { font-style: normal; color: var(--green); } #rsheet.bump .now b { display: inline-block; animation: bump .4s; } .tick .hero .big span { display: inline-block; animation: tick .16s; } @keyframes tick { 0% { transform: scale(1.3); } }
 
 /* ========== wide, and sideways ========== */
 @media (max-width: 640px) { .lt .cnt.inc { width: min-content; font-size: 14px; line-height: 1.04; text-align: center; } } /* with some on the way down as well, the count takes two short lines */
@@ -199,7 +199,7 @@
   .modes { margin-top: 8px; } .modes button { height: 34px; } .acts { margin-top: 8px; } .acts .btn { min-height: 48px; }
 }
 @media (orientation: landscape) and (max-height: 560px) {
-  .sheet { max-height: none; } #rsheet { bottom: auto; max-height: calc(100% - 16px); } .hbox, #rsheet .hbox { top: -8px; }
+  .sheet { max-height: none; } #rsheet { bottom: auto; max-height: calc(100% - 16px); } .hbox { top: -8px; }
   .box { width: min(100%, 580px); } .box > .in { padding: 14px 18px 12px; } .box h2 { font-size: 27px; margin-bottom: 2px; } .box p { margin: 4px 0; font-size: 15px; line-height: 1.35; }
   .box .col { display: grid; grid-template-columns: 1fr 1fr; margin-top: 10px; } .box .col .btn:first-child:nth-last-child(odd) { grid-column: span 2; } .box .col .btn { min-height: 44px; }
   /* how it went on the left, what next on the right */
@@ -217,7 +217,7 @@
   .desc { margin-top: 7px; font-size: 14px; min-height: 60px; } .desc .t > .meters { display: none; }
   .hero { min-height: 128px; margin: -7px 0 0 -9px; } .hero .big { font-size: 46px; } .tt { min-height: 34px; margin-top: -4px; } .tt .ib { width: 36px; height: 36px; } .lvl { margin: 2px 3px 4px 4px; } .lvl i { height: 9px; } .st { font-size: 13px; } .st b { font-size: 15px; } .st b em { font-size: 13px; } .stats { gap: 2px; }
   .modes { margin-top: 6px; } .modes button { height: 32px; } .acts { margin-top: 7px; } .acts .btn { min-height: 44px; } .acts .up { font-size: 19px; }
-  .sheet .note { margin: 5px 0 0; } .note .more { display: none; } .mast { margin-top: 6px; } .forks { margin-top: 6px; } .forks button { padding: 6px 10px; line-height: 1.28; } .forks button b { font-size: 16px; margin-bottom: 1px; } .full { margin-top: 7px; font-size: 16px; } #rsheet .rtop { grid-template-columns: 104px minmax(0, 1fr); margin-bottom: 4px; } #rsheet .hero { min-height: 96px; } #rsheet .hbox { top: -24px; } #rsheet .now b, #rsheet .now em { font-size: 18px; } .seg2 i { height: 12px; } #rsheet .glyph { width: 58px; height: 58px; } #rsheet p.d { font-size: 14px; line-height: 1.28; }
+  .sheet .note { margin: 5px 0 0; } .note .more { display: none; } .mast { margin-top: 6px; } .forks { margin-top: 6px; } .forks button { padding: 6px 10px; line-height: 1.28; } .forks button b { font-size: 16px; margin-bottom: 1px; } .full { margin-top: 7px; font-size: 16px; } #rsheet .now { font-size: 18px; } .seg2 i { height: 12px; } #rsheet .glyph { width: 58px; height: 58px; } #rsheet p.d { font-size: 14px; line-height: 1.28; }
 }
 @media (orientation: landscape) and (max-height: 350px) {
   .menu { padding-top: calc(8px + var(--st)); padding-bottom: calc(8px + var(--sb)); }
@@ -238,7 +238,7 @@
   .hud .sheet { top: calc(4px + var(--st)); bottom: calc(4px + var(--sb)); } .modal { padding: calc(8px + var(--st)) calc(12px + var(--sr)) calc(8px + var(--sb)) calc(12px + var(--sl)); } .box > .in { padding: 10px 16px 8px; } .box .note { display: none; } .toggle { padding: 4px 2px; } .box .col { gap: 5px; } .howto div { font-size: 14px; } .howto .pi { height: 34px; }
   .mlist { gap: 4px; } .mi, .two .mi { min-height: 38px; } .mi.main { min-height: 44px; }
   .shh { margin-bottom: 2px; } .shh .ib { height: 32px; } .card { min-height: 57px; } .card .pi { width: 38px; height: 32px; } .card::before, .card::after { top: 11px; } .desc { margin-top: 5px; min-height: 54px; }
-  .hero { min-height: 112px; } .mast { display: none; }
+  .hero { min-height: 112px; } .mast { display: none; } #rsheet .big { top: 10px; font-size: 38px; } #rsheet .nxt { bottom: 5px; font-size: 14px; }
 }
 @media (orientation: landscape) and (max-height: 560px) and (max-width: 720px) { .next { padding: 5px 11px 6px 18px; } .next b { font-size: 18px; } .next .prev { gap: 2px; } .next .prev .pi { width: 19px; height: 19px; margin-left: 3px; } }
 @media (orientation: landscape) and (max-height: 560px) and (max-width: 620px) { .hud.aiming .ib.whole { visibility: hidden; } .next { padding: 5px 9px 6px 14px; } .next .prev { gap: 1px; font-size: 13px; } .next .prev .pi { width: 16px; height: 16px; margin-left: 2px; } }
@@ -270,10 +270,10 @@
 
 /* ========== a home bar leaves less room than the rules above count on: ui.js adds these when something would have to scroll ========== */
 .sheet.snug { padding-top: 7px; padding-bottom: 5px; } .snug .shh { margin-bottom: 5px; } .snug .cards { row-gap: 6px; } .snug .desc { margin-top: 5px; min-height: 0; padding-top: 4px; padding-bottom: 5px; line-height: 1.24; } .snug .desc .meters { margin-top: 4px; }
-.snug .hero { margin-top: -6px; } .snug .modes, .snug .acts, .snug .mast, .snug .forks { margin-top: 5px; } .sheet.snug .note { margin-top: 4px; } #rsheet.snug .rtop { margin-bottom: 4px; }
+.snug .hero { margin-top: -6px; } .snug .modes, .snug .acts, .snug .mast, .snug .forks { margin-top: 5px; } .sheet.snug .note { margin-top: 4px; } 
 .box.snug > .in { padding-top: 10px; padding-bottom: 8px; } .box.art.snug > .in { padding-top: calc(var(--dn) + 6px); } .snug h2 { margin-bottom: 0; } .snug .howto { gap: 3px 16px; margin-top: 2px; } .snug .howto div { line-height: 1.2; } .snug .col { margin-top: 8px; } .snug .note { margin-top: 6px; } .snug .news { margin-top: 6px; padding-top: 6px; padding-bottom: 6px; } .snug .loot { margin-top: 6px; }
 .menu.snug { padding-top: calc(5px + var(--st)); padding-bottom: calc(5px + var(--sb)); } .snug .brand { margin-bottom: 5px; } .snug .brand p { display: none; } .snug .mlist { gap: 4px; } .snug .mi, .snug .two .mi { min-height: 42px; } .snug .mi.main { min-height: 49px; } .snug .resline { margin-top: 6px; }
-.snug2 .shh small { display: none; } .snug2 .card { min-height: 61px; } .snug2 .card .pi { width: 42px; height: 35px; } .snug2 .card::before, .snug2 .card::after { top: 13px; } .snug2 .desc .t > .meters { display: none; } .sheet.snug2 .hero { min-height: 110px; } .sheet.snug2 .note .more, .sheet.snug2 .mast { display: none; }
+.snug2 .shh small { display: none; } .snug2 .card { min-height: 61px; } .snug2 .card .pi { width: 42px; height: 35px; } .snug2 .card::before, .snug2 .card::after { top: 13px; } .snug2 .desc .t > .meters { display: none; } .sheet.snug2 .hero { min-height: 110px; } #rsheet.snug2 .big { top: 10px; font-size: 38px; } #rsheet.snug2 .nxt { bottom: 5px; font-size: 14px; } #rsheet.snug2 .forks button { padding: 4px 9px; font-size: 13px; line-height: 1.2; } #rsheet.snug2 .note { font-size: 13px; } .sheet.snug2 .note .more, .sheet.snug2 .mast { display: none; }
 .snug2 h2 { font-size: 23px; } .snug2 .howto div { font-size: 14px; } .snug2 .howto .pi { height: 32px; } .box.snug2 .note { display: none; } .snug2 .bigstars { height: 54px; } .snug2 .bigstars .pi { width: 44px; height: 44px; } .snug2 .bigstars .pi:nth-child(2) { width: 54px; height: 54px; }
 .menu.snug2 .wm { font-size: 34px; } .menu.snug2 .mi, .menu.snug2 .two .mi { min-height: 37px; } .menu.snug2 .mi.main { min-height: 44px; } .menu.snug2 .resline { display: none; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

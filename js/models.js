@@ -327,6 +327,7 @@
       m.ring(6, () => { m.move(0.42, 0, 0.16).lean(0.5); m.paint('#ffb3c0', 0.15, 0.9).gem(4, [[0.05, 0], [0.04, 0.1], [0.002, 0.26]], 0, true); }); m.paint('#fff0f3', 0.78, 0.8).gem(6, [[0.12, 0.34], [0.16, 0.42], [0.08, 0.54]]);
     },
   };
+  LF.foeModel = (m, type) => ENEMY[type](m, LF.ENEMIES[type].color); // built into another model
   LF.enemyModel = (type) => memo('e|' + type, () => { const m = new Model(); ENEMY[type](m, LF.ENEMIES[type].color); return m; });
   /* bits that fly off */
   /* airy: sparks, shards and fire throw no shadow, or they would leave dark specks on the road */
@@ -358,29 +359,18 @@
   LF.heartModel = () => memo('heart', () => { const m = new Model(); m.paint('#ff3b52', 0.06, 0.8).prism([[0, 0.42], [-0.42, 0.02], [-0.42, -0.2], [-0.24, -0.36], [0, -0.2], [0.24, -0.36], [0.42, -0.2], [0.42, 0.02]], -0.1, 0.1, 0.09, 0.08); return m; });
   LF.starModel = () => memo('star', () => { const m = new Model(); m.paint('#ffc024', 0.06, 0.95).prism(star(5, 0.48, 0.21, -TAU / 4), -0.08, 0.06, 0.02, 0.17); return m; });
 
-  /* ---------- what a piece of research is about, when it isn't a tower ---------- */
-  const coinAt = (m, r, h) => { m.paint('#ffc531', 0.05, 0.95).prism(reg(6, r, TAU / 12), -h, h, h * 0.8); m.paint('#ffe48a', 0.12, 0.95).prism(reg(6, r * 0.5, TAU / 12), h, h * 1.5, h * 0.4, h * 0.2); };
+  /* ---------- the abilities you can research. Everything else that research builds is in works.js ---------- */
   const disc = (m, z, r, hole, rim) => { const o = reg(8, r, TAU / 16); m.paint('#4b5262', 0, 0.2, 1); if (hole) m.collar(o, reg(8, hole, TAU / 16), z, z + 0.1, 0.02); else m.prism(o, z, z + 0.1, 0.02); m.paint(rim, 0.62, 0.3).collar(reg(8, r + 0.02, TAU / 16), reg(8, r - 0.005, TAU / 16), z + 0.03, z + 0.065); };
   /* flat shapes stood on edge: points are [up, right] */
   const upright = (m, z, pts, d, bev, lift) => m.at(() => { m.move(0, 0, z).lean(TAU / 4); m.prism(pts.map(([u, r]) => [-u, r]), -d, d, bev, lift); });
   const down = [[-0.2, 0], [0.02, 0.19], [0.02, 0.085], [0.2, 0.085], [0.2, -0.085], [0.02, -0.085], [0.02, -0.19]];
   const cube = (m, r) => m.paint('#ff4263', 0.1, 0.65).box(-r, -r, -r, r, r, r, r * 0.22);
   const PROP = {
-    coins(m) { [[-0.2, 0.12, 5], [0.21, 0.14, 3], [0.02, -0.24, 2]].forEach(([x, y, n]) => { for (let i = 0; i < n; i++) m.at(() => { m.move(x + (i % 2 ? 0.012 : -0.012), y, 0.04 + i * 0.085).turn(i * 0.5 + x); coinAt(m, 0.19, 0.036); }); }); },
-    bounty(m) { m.at(() => { m.move(0, 0, 0.17).turn(0.35); cube(m, 0.17); }); m.at(() => { m.move(0, 0, 0.66).lean(TAU / 4); coinAt(m, 0.25, 0.05); }); },
-    bonus(m) { [[-0.3, 1], [0, 3], [0.3, 5]].forEach(([y, n]) => { for (let i = 0; i < n; i++) m.at(() => { m.move(0, y, 0.045 + i * 0.1); coinAt(m, 0.16, 0.042); }); }); },
-    shield(m, s) { m.at(() => { m.move(0, 0, 0.44).size(1.12); m.paint('#57e6f5', 0.3, 1).gem(6, [[0.003, -0.32], [0.2, 0], [0.003, 0.34]], 0, true); m.paint('#ffffff', 0.62, 1).gem(6, [[0.003, -0.13], [0.09, 0], [0.003, 0.14]], 0.4, true); }); s.ring(5, () => { s.move(0.44, 0, 0.42); s.paint('#aab6cc', 0, 0.95).box(-0.03, -0.17, -0.2, 0.03, 0.17, 0.2, 0.025); s.paint('#57e6f5', 0.7).box(0.03, -0.1, -0.02, 0.036, 0.1, 0.02); }); },
-    blast(m) { m.at(() => { m.move(0, 0, 0.36); m.paint('#3a3f4c', 0, 0.8).ball(0.2, 0, 0, 0); m.paint('#ffb04a', 0.8).hoop(0.19, 0.035, 0, 8, 4); }); m.ring(9, (i) => { m.move(0.3, 0, 0.0).lean(0.85); m.paint(i % 2 ? '#ff6a1f' : '#ffb93a', 0.42, 0.6).gem(4, [[0.075, 0], [0.065, 0.09], [0.003, i % 2 ? 0.36 : 0.26]], 0, true); }); },
-    fall(m) { disc(m, 0, 0.44, 0, '#3ed3e2'); disc(m, 0.58, 0.44, 0.2, '#f2dfb4'); m.at(() => { m.move(0, 0, 0.36).turn(0.5).lean(0.5); cube(m, 0.105); }); m.paint('#ffffff', 0.8); m.ring(4, () => { m.move(0.13, 0, 0.44); m.box(-0.008, -0.008, -0.12, 0.008, 0.008, 0.12); }); },
-    landing(m, s) { m.paint('#3ed3e2', 0.62, 0.3).collar(reg(8, 0.48, TAU / 16), reg(8, 0.42, TAU / 16), 0, 0.05); m.paint('#ffffff', 0.5).collar(reg(8, 0.25, TAU / 16), reg(8, 0.21, TAU / 16), 0, 0.05); m.ring(4, () => { m.move(0.33, 0, 0); m.paint('#3ed3e2', 0.5).prism([[-0.06, 0], [0.04, 0.07], [0.02, 0], [0.04, -0.07]], 0, 0.05); }); s.paint('#3ed3e2', 0.2, 0.9); upright(s, 0.52, down, 0.07, 0.03, 0.02); },
-    tracking(m, s) { m.at(() => { m.move(-0.02, 0, 0.42).size(1.2); ENEMY.flyer(m, LF.ENEMIES.flyer.color); }); s.ring(4, () => { s.move(0.52, 0, 0.42); s.paint('#ffd257', 0.75).box(-0.02, -0.15, -0.02, 0.02, 0.15, 0.02); s.box(-0.1, -0.02, -0.02, 0.02, 0.02, 0.02); }, TAU / 8); },
-    energy(m) { m.paint('#46dcff', 0.36, 0.9); upright(m, 0.5, [[14, 1.5], [4, 14], [10.5, 14], [9, 22.5], [20, 9.5], [13.4, 9.5]].map(([x, y]) => [(12 - y) * 0.042, (x - 12) * 0.042]), 0.09, 0.045, 0.02); },
     freeze(m) { m.at(() => { m.move(0, 0, 0.2).turn(0.4); cube(m, 0.13); }); const r = LF.rng(5); m.ring(7, () => { m.move(0.2 + r() * 0.08, 0, 0).lean(0.3 + r() * 0.35); m.paint('#bfeeff', 0.22, 1).crystal(5, 0.085 + r() * 0.04, 0.34 + r() * 0.3, 0.5, r() * 3); }); },
-    strike(m) { m.at(() => { m.move(0.02, 0, 0.5).lean(0.45).size(1.02); m.paint('#ff7a2a', 0.5, 0.5).gem(6, [[0.05, -0.34], [0.26, -0.12], [0.24, 0.1], [0.1, 0.36]]); m.paint('#ffe9b0', 0.85).gem(5, [[0.14, -0.4], [0.16, -0.3], [0.05, -0.2]]); }); const r = LF.rng(8); m.ring(7, () => { m.move(0.3 + r() * 0.14, 0, 0.03).turn(r() * 6); m.paint('#4b5262', 0, 0.3, 0.8).gem(5, [[0.05, -0.03], [0.07, 0.03], [0.03, 0.09]]); }); },
     seal(m) { disc(m, 0, 0.52, 0.43, '#3ed3e2'); for (let i = 0; i < 6; i++) m.at(() => { m.turn((i + 0.5) * TAU / 6); m.paint('#2fa3c4', 0.08, 0.9).prism([[0.05, 0], [0.38, 0.2], [0.43, 0], [0.38, -0.2]], 0.09, 0.2, 0.03, 0.02); m.paint('#d5f8ff', 0.75).prism([[0.16, 0.026], [0.33, 0.026], [0.33, -0.026], [0.16, -0.026]], 0.2, 0.226); }); },
     collapse(m, s) { [['#b67dff', 0], ['#3ed3e2', 0.2], ['#f2dfb4', 0.4]].forEach(([c, z]) => disc(m, z, 0.42 - z * 0.12, 0, c)); s.paint('#ff7aa8', 0.3, 0.9); upright(s, 0.8, down, 0.06, 0.025, 0.02); },
   };
-  LF.SPIN.landing = LF.SPIN.collapse = { speed: 1.1 }; LF.SPIN.shield = { speed: 0.8 }; LF.SPIN.tracking = { speed: -0.7 };
+  LF.SPIN.collapse = { speed: 1.1 };
   LF.propModel = (name) => memo('prop|' + name, () => { const m = new Model(), s = new Model(); PROP[name](m, s); return { base: m, head: null, spin: s.empty ? null : s }; });
 
   /* ---------- the stone boards ---------- */
