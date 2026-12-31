@@ -81,7 +81,7 @@
       c += (mix(vec3(1.0), alb * 1.6, 0.35) * soft + vLit * 0.35) * vM.w * vM.w * 1.1 + alb * rim * vM.w * 0.7;
       c += vC * vM.x * vM.x * 4.6;
       if (vF.y > 0.0) c = mix(c, vec3(0.30, 0.72, 1.0) * (0.42 + 0.75 * nl) + rim * vec3(0.7, 1.0, 1.2), vF.y * 0.78);
-      c = vFlash < 0.0 ? mix(c, vC * 2.6 + 0.16, -vFlash) : mix(c, vec3(2.4), vFlash);
+      c = vFlash > 1.5 ? mix(vec3(dot(c, vec3(0.3, 0.5, 0.2))), c, 0.3) * 0.34 + vec3(0.03, 0.0, 0.05) : vFlash < 0.0 ? mix(c, vC * 2.6 + 0.16, -vFlash) : mix(c, vec3(2.4), vFlash); // over 1.5: switched off
       c += cut * vec3(1.6, 2.2, 3.0);
       c = mix(c, uFog, uDim) + uIrisC * edge * 2.5;
       o = vec4(c, 1.0);
@@ -106,7 +106,7 @@
     in vec3 vP, vN, vC, vLit, vS; in vec4 vM; in float vH; flat in vec4 vF; flat in float vFlash; out vec4 o;
     uniform vec3 uEye; uniform float uTime, uZ; uniform vec4 uHolo;
     void main(){ vec3 base = mix(vC, uHolo.rgb, uHolo.a), N = normalize(vN), V = normalize(uEye - vP); float rim = pow(1.0 - abs(dot(N, V)), 1.6), nl = max(dot(N, vec3(-0.45, -0.52, 0.72)), 0.0);
-      float scan = 0.72 + 0.28 * step(0.5, fract((vP.z + uZ) * 16.0 - uTime * 1.4)), a = vF.y;
+      float scan = mix(0.72 + 0.28 * step(0.5, fract((vP.z + uZ) * 16.0 - uTime * 1.4)), 1.0, vF.z), a = vF.y;
       vec3 c = base * (0.30 + 0.55 * nl + 1.9 * rim) * scan + base * vM.x * vM.x * 3.0; o = vec4(c * a, a * 0.42); }`;
   const DEPTH_VS = `
     layout(location=0) in vec3 aPos; layout(location=1) in vec4 aNrm; layout(location=4) in vec4 iPos; layout(location=5) in vec4 iRot; layout(location=7) in vec4 iFx;
@@ -201,9 +201,10 @@
   class Layer {
     constructor() { this.solid = new Map(); this.holo = new Map(); this.lights = []; this.board = null; }
     reset(o) { for (const b of this.solid.values()) b.n = 0; for (const b of this.holo.values()) b.n = 0; this.lights.length = 0; this.board = null; Object.assign(this, { z: 0, dim: 0, shadow: true, iris: null, irisC: null, holoC: null }, o); return this; }
-    /* q: turn, tint: linear colour for tintable parts, flash 0-1 white, or 0 to -1 lit up in its own colour, squash 0-1, ice 0-1, rise: show only below this height, ph: wing beat */
+    /* q: turn, tint: linear colour for tintable parts, flash 0-1 white, 0 to -1 lit up in its own colour, 2 switched off, squash 0-1, ice 0-1, rise: show only below this height, ph: wing beat */
     put(m, x, y, z, s, q, tint, flash, squash, ice, rise, ph) { this.add(this.solid, m, x, y, z, s, q, tint, flash, squash, ice, rise, ph); }
-    ghost(m, x, y, z, s, q, tint, alpha) { this.add(this.holo, m, x, y, z, s, q, tint, 0, 0, alpha, 0, 0); }
+    /* a hologram; glass: without the lines in it */
+    ghost(m, x, y, z, s, q, tint, alpha, glass) { this.add(this.holo, m, x, y, z, s, q, tint, 0, 0, alpha, glass ? 1 : 0, 0); }
     add(map, m, x, y, z, s, q, tint, flash, squash, ice, rise, ph) {
       let b = map.get(m); if (!b) map.set(m, (b = new Floats(INST * 8)));
       b.grow(INST); const a = b.a, i = b.n; b.n += INST;

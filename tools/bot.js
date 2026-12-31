@@ -9,16 +9,21 @@ window.LFBot = (function () {
     casual: { every: 5, noise: 0.6, spare: 0.1 }, // so-so spots, slow to spend, keeps some coins unspent. Never uses abilities.
     novice: { every: 12, noise: 0.85, spare: 0.35 }, // first tower defence ever: poor spots, very slow to spend
   };
-  function samples(L) {
+  /* the road in half tiles: a tower is worth as much as it covers. air: the way flyers go where they leave the road */
+  function samples(L, air) {
     const pts = [];
-    for (const p of L.paths) for (let d = 0.25; d < p.len; d += 0.5) pts.push(LF.posAt(p, d));
+    for (const q of L.paths) {
+      const p = air ? q.air : q;
+      for (let d = 0.25; d < p.len; d += 0.5) pts.push(LF.posAt(p, d));
+      if (p.via && p.via.gate) for (let d = 0.25; d < 2; d += 0.25) pts.push(LF.posAt(p, p.len - d)); // they line up at a shaft that shuts
+    }
     return pts;
   }
   function play(map, meta, o) {
     const sk = SKILL[o.skill || 'good'], rnd = LF.rng(o.seed || 1), fuzz = () => 1 - sk.noise + sk.noise * rnd();
-    const g = new LF.Game(map, meta), S = g.layers.map(samples);
-    const hasAir = !!map.pool.flyer, types = [...meta.towers].filter((t) => t !== 'miner');
-    const cov = (li, x, y, r) => { let n = 0; for (const [px, py] of S[li] || []) if ((px - x - 0.5) ** 2 + (py - y - 0.5) ** 2 <= r * r) n++; return n; };
+    const g = new LF.Game(map, meta), S = g.layers.map((L) => samples(L)), sky = map.sky ? g.layers.map((L) => samples(L, true)) : S;
+    const hasAir = !!(map.pool.flyer || map.pool.carrier), types = [...meta.towers].filter((t) => t !== 'miner');
+    const cov = (li, x, y, r, P = S) => { let n = 0; for (const [px, py] of P[li] || []) if ((px - x - 0.5) ** 2 + (py - y - 0.5) ** 2 <= r * r) n++; return n; };
     const nearVia = (li, x, y, r) => g.layers[li].vias.some((v) => (v.x - x) ** 2 + (v.y - y) ** 2 <= r * r);
     // build where the trouble is: the top layer first, a lower layer once enemies keep landing on it
     const heat = g.layers.map(() => 0), need = (li) => (li === 0 ? 1 : 0.3 + Math.min(0.9, heat[li] / 6));
@@ -29,7 +34,7 @@ window.LFBot = (function () {
       if (type === 'drill') return li >= g.nL - 1 ? 0 : cov(li + 1, x, y, st.range) * VALUE.drill * mul * need(li + 1);
       if (type === 'anchor') return nearVia(li, x, y, st.range) ? 60 : 0;
       if (type === 'flak' && !hasAir) return 0;
-      return cov(li, x, y, st.range) * VALUE[type] * mul * need(li) * (type === 'flak' ? 0.5 : 1);
+      return cov(li, x, y, st.range, type === 'flak' ? sky : S) * VALUE[type] * mul * need(li) * (type === 'flak' ? 0.5 : 1);
     }
     function decide() {
       for (let guard = 0; guard < 20; guard++) {
@@ -121,5 +126,5 @@ window.LFBot = (function () {
     LF.Save.data = keep; LF.Save.save = save;
     return { log, research };
   }
-  return { run, career };
+  return { run, career, play, report, shop };
 })();

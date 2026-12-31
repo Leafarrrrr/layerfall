@@ -251,6 +251,83 @@ def whole_menu(pg, tag, inset=None):
 
 
 # research: own `part` of every level (and the two forks, or not), with plenty of crystals, and look at the roots
+# what stages 3 to 5 bring to the screen: the longer level list, hints with a picture, a boss's card and its health, four layer buttons
+LIST = """() => { const out = [], sc = document.querySelector('.levels'); if (sc.scrollWidth > sc.clientWidth + 1) out.push('the list is wider than the screen');
+  const text = (el) => { const r = document.createRange(); r.selectNodeContents(el); return r; };
+  for (const r of document.querySelectorAll('.lv')) { const b = r.querySelector('b'), q = r.getBoundingClientRect(), a = r.querySelector('.art').getBoundingClientRect(), last = [...b.parentElement.children].pop().getBoundingClientRect();
+    if (b.getBoundingClientRect().height > 34) out.push(r.dataset.id + ': its name takes two lines'); if (last.bottom > q.bottom - 2) out.push(r.dataset.id + ' runs out of its row'); if (Math.max(...[...text(b).getClientRects()].map((c) => c.right)) > a.left + 26) out.push(r.dataset.id + ': its name is under its picture'); }
+  for (const h of document.querySelectorAll('.stage-h')) { const t = h.querySelector('span'); if (h.querySelector('small').getBoundingClientRect().height > 22 || t.scrollWidth > t.clientWidth + 1) out.push(t.textContent + ': too long'); }
+  const h = document.querySelector('.bar h2').getBoundingClientRect(), t = document.querySelector('.tally').getBoundingClientRect(), k = [...document.querySelectorAll('.bar .ib')].pop().getBoundingClientRect(); if (h.height > 40 || t.height > 30) out.push('the title or the stars take two lines'); if (h.right > t.left - 6 || t.right > k.left - 4 || k.right > innerWidth - 13) out.push('the title bar is too full');
+  return out; }"""
+TOP = """(what) => { const out = [], W = innerWidth, H = innerHeight, R = (s) => { const e = typeof s === 'string' ? document.querySelector(s) : s; if (!e || !e.getClientRects().length) return null; const r = e.getBoundingClientRect(); return r.width && getComputedStyle(e).visibility !== 'hidden' ? r : null; };
+  const over = (a, b) => a && b && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1, here = (n, r) => { if (!r) out.push(n + ' is missing'); else if (r.left < -1 || r.right > W + 1 || r.top < -1 || r.bottom > H + 1) out.push(n + ' is off the screen'); };
+  const rs = [...document.querySelectorAll('.layerbar .lt')].map(R); rs.forEach((r, i) => { here('layer button ' + (i + 1), r); rs.forEach((q, k) => { if (k > i && over(r, q)) out.push(`layer buttons ${i + 1} and ${k + 1} overlap`); }); });
+  const wb = R('.wavebox'); for (const q of ['.top .pill', '#sCoins', '#sLives', '.layerbar .lt']) if (over(wb, R(q))) out.push('the wave box is on ' + q); const t = document.querySelector('#hWhat').parentElement; if (t.scrollWidth > t.clientWidth + 1) out.push('the wave text is cut off');
+  if (what === 'hint') { const h = R('.hint'); here('the hint', h); if (!R('.hint .pi') && !R('.hint > svg')) out.push('the hint has no picture'); for (const q of ['.tray .next', '#abils', '.wavebox']) if (over(h, R(q))) out.push('the hint is over ' + q); }
+  if (what === 'boss') { here('the name', R('.bosscard .nm')); here('its picture', R('.bosscard .pi')); const b = document.querySelector('.bosscard b'); if (b.getBoundingClientRect().height > 60) out.push('the name takes two lines'); if (over(R('.bosscard'), R('#sLives'))) out.push('it covers your lives'); }
+  if (what === 'bar' && !document.querySelector('.wavebox.boss')) out.push('no boss health'); return out; }"""
+
+
+def late(pg, tag, inset=None):
+    """The same for one size of screen."""
+    pg.evaluate("LF.App.game = null; LF.UI.showLevels()")
+    pg.wait_for_timeout(200)
+    bad = pg.evaluate(LIST)
+    check(f"{tag}: the level list fits", not bad, "; ".join(bad))
+    if inset:
+        clear_of_notch(pg, f"{tag} level list", *inset)
+    for lv in ("4.3", "5.1"):
+        pg.evaluate("(id) => { delete LF.Save.data.hints['rule_' + LF.mapById(id).rule]; LF.UI.startLevel(id, false); }", lv)
+        pg.wait_for_timeout(250)
+        bad = pg.evaluate(TOP, "hint")
+        check(f"{tag}, {lv}: the hint fits", not bad, "; ".join(bad))
+        if inset:
+            clear_of_notch(pg, f"{tag}, {lv}", *inset)
+        if tag in ("tiny", "se-land", "tablet", "desktop"):
+            shot(pg, f"size-{tag}-{lv}")
+    pg.evaluate("() => { LF.UI.startLevel('5.4', false); const g = LF.App.game; g.started = true; g.wave = g.totalWaves - 1; g.callNext(); LF.UI.tick(1); LF.App.paused = true; }")
+    pg.wait_for_timeout(900)
+    bad = pg.evaluate(TOP, "boss")
+    check(f"{tag}: the boss's card fits", not bad, "; ".join(bad))
+    if tag in ("tiny", "se-land", "tablet", "desktop"):
+        shot(pg, f"size-{tag}-boss")
+    pg.evaluate("""() => { const g = LF.App.game; for (let i = 0; i < 900; i++) g.step(1 / 60); g.events.length = 0; g.coins = 12345; const e = g.named(); if (e) { e.shell *= 0.6; e.hp *= 0.86; }
+      document.querySelectorAll('.bosscard').forEach((q) => q.remove()); g.countOn = (i) => [104, 87, 23, 6][i]; g.incoming = (i) => [0, 12, 9, 3][i]; LF.UI.tick(1); }""")
+    bad = pg.evaluate(TOP, "bar")
+    check(f"{tag}: four crowded layers and the boss's health fit", not bad, "; ".join(bad))
+    fits(pg, f"{tag}, four layers")
+    pg.evaluate("LF.App.paused = false; LF.App.game = null; LF.UI.showMenu()")
+
+
+PLAYED = """([id, plain]) => { LF.UI.startLevel(id, false); const g = LF.App.game, m = g.map, kinds = Object.keys(m.pool), R = LF.R, all = LF.TOWER_ORDER.filter((t) => t !== 'miner'); g.coins = 1e6; g.started = true; g.lives = g.maxLives = 999; let k = 0;
+  for (const L of g.layers) for (const c of L.cells.values()) if (c.kind === 'dep' || (c.kind === 'plat' && (c.x * 7 + c.y * 3) % 9 === 0)) { const t = g.build(c.kind === 'dep' ? 'miner' : all[k++ % 8], L.i, c.x, c.y); if (t) { t.lv = 1 + (k % 9); g.refresh(t); } }
+  g.wave = 6; g.waveT = 1e6; const real = g.hit; g.hit = function (e, a, t, h) { real.call(this, e, a * 0.02, t, h); };
+  const send = (type) => { g.waveLeft[6] = (g.waveLeft[6] || 0) + 1; g.spawn({ type, path: 0, wave: 6 }); }; if (m.big) send(m.big); for (let n = 0; n < 60 * 16; n++) { if (n % 40 === 0 && n < 900) send(kinds[(n / 40) % kinds.length]); g.step(1 / 60); if (n % 6 === 0) R.frame(1 / 10); }
+  g.coins = 420; const on = new Set(g.enemies.map((e) => e.type)); LF.UI.tick(1); return { stone: plain || LF.LOOKS[LF.stageOf(m).look] === R.look, kinds: on.size, of: kinds.length, layers: g.nL }; }"""
+
+
+def stages(pg, plain=False):
+    """Every level of stages 3 to 5 with a bit of everything on it, flat and fanned out."""
+    for lv in pg.evaluate("LF.CAMPAIGN.filter((m) => m.stage > 2).map((m) => m.id)"):
+        r = pg.evaluate(PLAYED, [lv, plain])
+        check(f"{lv}: runs in its own stone, with its enemies on the road", r["stone"] and r["kinds"] >= r["of"] - 2, str(r))
+        if lv in ("3.4", "4.3", "4.4", "5.2", "5.3", "5.4"):
+            pg.wait_for_timeout(250)
+            shot(pg, f"{'plain' if plain else 'stage'}-{lv}")
+            pg.evaluate("document.querySelector('#bFan').click()")
+            pg.wait_for_timeout(700)
+            shot(pg, f"{'plain' if plain else 'stage'}-{lv}-fan")
+    if plain:
+        return
+    for lv, layer, find, says in (("4.1", 0, "q.gate", "opens and shuts"), ("4.3", 0, "q.fork", "arrow points"), ("5.3", 1, "q.kind === 'lift'", "Lift: "), ("5.3", 0, "q.rise", "come back up")):
+        pg.evaluate("(id) => LF.UI.startLevel(id, false)", lv)
+        tap_sel(pg, f"[data-a=layer][data-l='{layer}']", 300)
+        x, y = pg.evaluate(f"(() => {{ const c = [...LF.App.game.layers[{layer}].cells.values()].find((q) => {find}); return [c.x, c.y]; }})()")
+        tap_tile(pg, layer, x, y, 250)
+        said = pg.locator("#toast").inner_text()
+        check(f"{lv}: a tap says what the {says.strip(': ')} thing is", says in said, said)
+
+
 OWN = """([part, forks]) => { const d = LF.Save.data; d.levels = {}; for (const m of LF.CAMPAIGN) d.levels[m.id] = { stars: 3, best: 20 }; d.forks = {}; d.research = {};
   for (const n of LF.RESEARCH) { const l = n.kind === 'fork' && !forks ? 0 : Math.round(n.max * part); if (l) { d.research[n.id] = l; if (n.kind === 'fork') d.forks[n.id] = n.options[0].id; } }
   d.res = { jade: 99999, cobalt: 99999, amethyst: 99999 }; LF.Save.save(); LF.App.game = null; LF.ResearchView.open(); }"""
@@ -752,6 +829,7 @@ with sync_playwright() as p:
             check(f"{tag} research, {name}: needs no scrolling", r["spare"] < 3, str(r["spare"]))
             check(f"{tag} research, {name}: the piece's name stays clear of the level", r["clash"] <= 2, str(r["clash"]))
             shot(pg, f"size-{tag}-{name}")
+        late(pg, tag)
 
     # ---- phones with a notch, both ways up ----
     for w, h, tag, inset in [(393, 852, "notch", (59, 0, 34, 0)), (852, 393, "notch-land", (0, 59, 21, 59)), (844, 390, "iphone14-land", (0, 47, 21, 47)), (812, 375, "mini-land", (0, 50, 21, 50))]:
@@ -780,7 +858,12 @@ with sync_playwright() as p:
         pg.wait_for_timeout(300)
         clear_of_notch(pg, f"{tag} research", *inset)
         shot(pg, f"{tag}-4-research")
+        late(pg, tag, inset)
     notch(pg, 0, 0, 0, 0)
+
+    # ---- stages 3 to 5 ----
+    pg.set_viewport_size({"width": 390, "height": 844})
+    stages(pg)
 
     # ---- research: a piece for every level ----
     research(browser, phone)
@@ -807,6 +890,7 @@ with sync_playwright() as p:
     tap_sel(q, "[data-a=close]")
     q.evaluate("LF.App.paused = true")
     camera(q, "plain board")
+    stages(q, plain=True)
     q.evaluate("LF.App.game = null; LF.ResearchView.open()")
     q.wait_for_timeout(300)
     q.evaluate("LF.ResearchView.onClick('rtip', { dataset: { id: 'drill' } })")
@@ -839,7 +923,8 @@ with sync_playwright() as p:
         settle(q)
         a = under(q, 195, 420)
         q.evaluate("window.__x.loseContext()")
-        q.wait_for_timeout(5600)
+        q.wait_for_function("LF.Renderer2D && LF.R instanceof LF.Renderer2D")  # 4 s of the game's own time: longer when the computer is busy
+        q.wait_for_timeout(400)
         check("chip gone for good: the plain board takes over, same level", q.evaluate("LF.R instanceof LF.Renderer2D && LF.R.game === LF.App.game && LF.App.game.lives > 20"))
         b = under(q, 195, 420)
         check("and you are still looking at the same place", same_place(a, b, 0.6) and q.evaluate("LF.R.rig.at[0].k") == 2, f"{a} -> {b}")

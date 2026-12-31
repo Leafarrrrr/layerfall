@@ -1,6 +1,6 @@
 /* Layerfall offline copy. tools/release.py stamps the version here and on every file in index.html,
    so one release is always played as a whole: never half old files, half new. */
-const V = '1.3.0';
+const V = '1.4.0';
 const CACHE = 'layerfall-' + V;
 const GAME = [
   './', 'index.html', 'manifest.webmanifest',

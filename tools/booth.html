@@ -33,8 +33,8 @@ function level(id) {
   const s = Math.min(W * 0.94 / (r[1] - r[0]), H * 0.92 / (r[3] - r[2])), cam = LF.camera(Object.assign({ s, cx: W / 2 - (r[0] + r[1]) / 2 * s, cy: H / 2 - (r[2] + r[3]) / 2 * s }, o));
   S.resize(W, H); S.setBounds(x0 - 0.5, y0 - 0.5, x1 + 0.5, y1 + 0.5, -0.8, 1.5); S.begin(cam, { t: 3.2, back: false, vig: 0, bloom: 0.6, exp: 1.12 });
   Ls.forEach((G, i) => {
-    const L = S.layer({ z: -i * gap }); L.board = LF.boardModel(G, seed);
-    for (const c of G.cells.values()) { const x = c.x + 0.5, y = c.y + 0.5; if (c.kind === 'dep') { const col = LF.rgb(LF.RES[c.res].color); L.put(LF.crystalModel((c.x * 3 + c.y) % 4), x, y, 0.02, 1.2, LF.Q.yaw(c.x), col); L.light(x, y, 0.5, 1.6, col, 1.3); S.glow(x, y, -i * gap + 0.3, 0.8, col, 0.3); } if (c.kind === 'spawn') { L.put(LF.gateModel(), x, y, 0.045, 1, LF.Q.id); L.light(x, y, 0.4, 2, LF.rgb('#ff2a44'), 2); S.glow(x, y, -i * gap + 0.1, 0.9, LF.rgb('#ff2a44'), 0.5); } if (c.kind === 'via') { const col = LF.rgb(LF.LAYER_COLORS[i + 1]); L.light(x, y, 0.1, 1.8, col, 1.6); S.sprite(x, y, -i * gap - gap / 2, [cam.right[0] * 0.42, cam.right[1] * 0.42, 0], [0, 0, -gap / 2], col[0] * 1.3, col[1] * 1.3, col[2] * 1.3, 0, 8, c.x, 0, 0); } }
+    const L = S.layer({ z: -i * gap }); L.board = LF.boardModel(G, seed, LF.stageOf(map).look);
+    for (const c of G.cells.values()) { const x = c.x + 0.5, y = c.y + 0.5; if (c.kind === 'dep') { const col = LF.rgb(LF.RES[c.res].color); L.put(LF.crystalModel((c.x * 3 + c.y) % 4), x, y, 0.02, 1.2, LF.Q.yaw(c.x), col); L.light(x, y, 0.5, 1.6, col, 1.3); S.glow(x, y, -i * gap + 0.3, 0.8, col, 0.3); } if (c.kind === 'spawn') { L.put(LF.gateModel(), x, y, 0.045, 1, LF.Q.id); L.light(x, y, 0.4, 2, LF.rgb('#ff2a44'), 2); S.glow(x, y, -i * gap + 0.1, 0.9, LF.rgb('#ff2a44'), 0.5); } if (c.kind === 'via' || c.kind === 'lift') { const up = c.kind === 'lift' ? 1 : -1, col = LF.rgb(LF.LAYER_COLORS[i - up]); L.light(x, y, 0.1, 1.8, col, 1.6); S.sprite(x, y, -i * gap + up * gap / 2, [cam.right[0] * 0.42, cam.right[1] * 0.42, 0], [0, 0, up * gap / 2], col[0] * 1.3, col[1] * 1.3, col[2] * 1.3, 0, 8, c.x, 0, 0); } }
     if (G.core) { const x = G.core.x + 0.5, y = G.core.y + 0.5; L.put(LF.coreModel(), x, y, 0.6, 1.25, LF.Q.id); L.put(LF.coreRing(), x, y, 0.6, 1.25, LF.Q.yaw(0.3)); L.light(x, y, 0.7, 2.6, LF.rgb('#57e6f5'), 2.6); S.glow(x, y, -i * gap + 0.6, 1.3, LF.rgb('#8f7bff'), 0.7); }
   });
   S.render(); return S.cv.toDataURL('image/png');
@@ -42,8 +42,26 @@ function level(id) {
 const shotOf = (o, fn) => () => snap(Object.assign({ size: 640 }, o), fn).toDataURL('image/png');
 const PICS = {};
 for (const t of LF.TOWER_ORDER) PICS['t_' + t] = { w: 192, h: 176, draw: shotOf({ tilt: 0.92, zoom: 0.62, lift: 0.26, bloom: 0.45, exp: 1.06 }, (L) => tower(L, t, 1, -0.62, 0.4)) };
-const POSE = { regular: [-0.5, 0.24, 1.5], fast: [-0.5, 0.06, 1.5], tank: [-0.35, 0, 1.2], flyer: [-0.7, 0.2, 1.15], armored: [-0.3, 0, 1.25], healer: [-0.35, 0, 1.35], diver: [-0.5, 0.2, 1.3], boss: [-0.2, 0, 0.8] };
-for (const e in LF.ENEMIES) PICS['e_' + e] = { w: 112, h: 112, draw: shotOf({ tilt: 0.8, zoom: 0.6, lift: 0.2, bloom: 0.4, exp: 1.06, t: 0.32, shadow: true }, (L) => L.put(LF.enemyModel(e), 0, 0, POSE[e][1], POSE[e][2], LF.Q.yaw(POSE[e][0]))) };
+const POSE = { regular: [-0.5, 0.24, 1.5], fast: [-0.5, 0.06, 1.5], tank: [-0.35, 0, 1.2], flyer: [-0.7, 0.2, 1.15], armored: [-0.3, 0, 1.25], healer: [-0.35, 0, 1.35], diver: [-0.5, 0.2, 1.3], boss: [-0.2, 0, 0.8],
+  echo: [0.3, 0, 1.3], carrier: [-0.55, 0.1, 0.92], jammer: [0.25, 0, 1.35], plated: [0.15, 0, 1.2], eigen: [0.2, 0, 0.9], interrupt: [1.25, 0, 0.8], firmwall: [0.3, 0, 0.8] };
+/* an enemy with everything it wears or carries */
+function foe(L, e) {
+  const Q = LF.Q, [yaw, z, s] = POSE[e], c = Math.cos(yaw) * s, n = Math.sin(yaw) * s, on = (m, x, y, up, k, r) => L.put(m, x * c - y * n, x * n + y * c, z + up * s, k * s, r === undefined ? Q.yaw(yaw) : r);
+  on(LF.enemyModel(e), 0, 0, 0, 1);
+  if (e === 'carrier') { for (const x of [-0.25, -0.06]) for (const y of [0.08, -0.08]) on(LF.enemyModel('regular'), x, y, 0.142, 0.34); for (const x of [0.24, -0.28]) for (const y of [0.4, -0.4]) on(LF.rotorModel(), x, y, 0.15, 1, Q.yaw(x + y)); }
+  if (e === 'plated') for (let i = 0; i < 5; i++) on(LF.plateModel(), 0, 0, 0, 1, Q.yaw(yaw + i * Math.PI * 2 / 5));
+  if (e === 'eigen') on(LF.haloModel(), 0, 0, 0.75, 1, Q.mul(Q.axis(1, 0, 0, 0.14), Q.yaw(0.35)));
+}
+/* a piece of road, for the pictures of what is new in a level */
+const road = (hex, hole) => { const m = new LF.Model(), { rect, reg } = LF.shapes, o = Math.PI / 8; m.paint(hex, 0, 0.3, 1).prism(rect(-0.62, -0.62, 0.62, 0.62), -0.24, -0.05, 0.05); m.paint('#2a2e38', 0, 0.6, 0.6).collar(reg(8, 0.55, o), reg(8, 0.44, o), -0.06, 0.035, 0.02); if (hole) { m.paint(hole, 0.66).collar(reg(8, 0.455, o), reg(8, 0.425, o), 0.03, 0.05); m.paint('#0a0c12').prism(reg(8, 0.43, o), -0.06, -0.045); } return m; };
+for (const e in LF.ENEMIES) { const big = !!LF.ENEMIES[e].named; PICS['e_' + e] = { w: big ? 236 : 112, h: big ? 236 : 112, q: big ? 78 : 84, draw: shotOf({ tilt: 0.8, zoom: e === 'eigen' ? 0.5 : 0.6, lift: e === 'eigen' ? 0.45 : 0.2, bloom: 0.4, exp: 1.06, t: 0.32, shadow: true }, (L) => foe(L, e)) }; }
+{ // what is new in a level
+  const V = { tilt: 0.86, zoom: 0.62, lift: 0, bloom: 0.45, exp: 1.06 }, Q = LF.Q, Y = Q.yaw(-0.5), rgb = LF.rgb, at = (a, r) => [Math.cos(a - 0.5) * r, Math.sin(a - 0.5) * r];
+  PICS.x_gate = { w: 128, h: 128, draw: shotOf(V, (L, S) => { L.put(road('#5a4f52', '#3ed3e2'), 0, 0, 0, 1, Y); for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3, [x, y] = at(a, 0.13); L.put(LF.bladeModel(), x, y, 0.05, 0.94, Q.yaw(a - 0.5)); } L.put(LF.lampModel(8), 0, 0, 0.01, 1.04, Y, rgb('#ff6a1c')); S.glow(0, 0, 0.05, 0.3, rgb('#3ed3e2'), 0.5); }) };
+  PICS.x_fork = { w: 128, h: 128, draw: shotOf(V, (L) => { L.put(road('#5a4f52'), 0, 0, 0, 1, Y); L.put(LF.pointModel(), 0, 0, 0.0, 1.5, Q.yaw(-0.9), rgb('#ffe6b0')); }) };
+  PICS.x_lift = { w: 128, h: 128, draw: shotOf(Object.assign({}, V, { lift: 0.3 }), (L, S, cam) => { L.put(road('#5f4a58', '#f2dfb4'), 0, 0, 0, 1, Y); L.put(LF.enemyModel('regular'), 0, 0, 0.75, 1.1, Q.yaw(0.2)); const c = rgb('#f2dfb4'); S.sprite(0, 0, 0.55, [cam.right[0] * 0.4, cam.right[1] * 0.4, 0], [0, 0, 0.55], c[0] * 1.6, c[1] * 1.6, c[2] * 1.6, 0, 8, 1, 0, 0); }) };
+  PICS.x_sky = { w: 128, h: 128, draw: shotOf(Object.assign({}, V, { lift: 0.2 }), (L, S) => { L.put(LF.enemyModel('flyer'), 0.16, -0.1, 0.3, 1.35, Q.yaw(-0.5)); for (let i = 0; i < 4; i++) { const d = -0.36 - i * 0.24; S.line(0.16 + Math.cos(-0.5) * d, -0.1 + Math.sin(-0.5) * d, 0.3, 0.16 + Math.cos(-0.5) * (d + 0.14), -0.1 + Math.sin(-0.5) * (d + 0.14), 0.3, 0.05, rgb('#7da2ff'), 3 - i * 0.5, 10, 0.1, 3); } }) };
+}
 for (const r in LF.RES) PICS['r_' + r] = { w: 96, h: 96, draw: shotOf({ tilt: 1.32, zoom: 1.0, lift: -0.06, bloom: 0.4, exp: 1.08 }, (L) => L.put(LF.gemModel(), 0, 0, 0, 1, LF.Q.yaw(0.25), LF.rgb(LF.RES[r].color))) };
 const FACE = LF.Q.mul(LF.Q.axis(0, 0, 1, -0.16), LF.Q.axis(1, 0, 0, 0.12));
 PICS.coin = { w: 96, h: 96, draw: shotOf({ tilt: 0.36, zoom: 0.8, lift: 0, bloom: 0.35, exp: 1.04 }, (L) => L.put(LF.coinModel(), 0, 0, 0, 1, LF.Q.yaw(0.12))) };
@@ -52,5 +70,5 @@ PICS.star = { w: 144, h: 144, draw: shotOf({ tilt: 0.24, zoom: 0.8, lift: 0, blo
 PICS.core = { w: 264, h: 264, draw: shotOf({ tilt: 1.02, zoom: 1.02, lift: 0, bloom: 0.45, exp: 0.86, shadow: false }, (L, S) => { L.put(LF.coreModel(), 0, 0, 0, 1, LF.Q.yaw(0.3)); L.put(LF.coreRing(), 0, 0, 0, 1, LF.Q.yaw(0.2)); }) };
 for (const r in LF.RES) PICS['c_' + r] = { w: 128, h: 128, draw: shotOf({ tilt: 1.2, zoom: 0.8, lift: 0.16, bloom: 0.5, exp: 1.05 }, (L) => L.put(LF.crystalModel(['jade', 'cobalt', 'amethyst'].indexOf(r)), 0, 0, 0, 1.1, LF.Q.yaw(0.4), LF.rgb(LF.RES[r].color))) };
 for (const n of ['freeze', 'seal', 'collapse']) PICS['p_' + n] = { w: 176, h: 160, draw: shotOf({ tilt: 0.92, zoom: 0.62, lift: 0.3, bloom: 0.45, exp: 1.06 }, (L) => { const m = LF.propModel(n); L.put(m.base, 0, 0, 0, 1, LF.Q.yaw(-0.5)); if (m.spin) L.put(m.spin, 0, 0, 0, 1, LF.Q.yaw(-0.9)); }) };
-for (const m of LF.MAPS) PICS['m_' + m.id] = { w: 340, h: 272, q: 78, draw: () => level(m.id) };
+for (const m of LF.MAPS) PICS['m_' + m.id] = { w: 340, h: 272, q: 68, draw: () => level(m.id) };
 </script></body></html>

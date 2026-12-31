@@ -255,6 +255,11 @@ with sync_playwright() as p:
     check("Escape closes it, still paused", pg.locator("#modal").count() == 0 and ev("LF.App.paused"))
     check("speed is remembered", ev("LF.Save.data.settings.speed") == 4)
 
+    # ---- what stages 3 to 5 add: every enemy, boss, shaft, fork and lift (tools/rules.js) ----
+    pg.add_script_tag(path=str(ROOT / "tools" / "rules.js"))
+    for what, ok, detail in ev("LFRules()"):
+        check(what, ok, detail)
+
     # ---- every level plays to an end without errors, with every tower and ability in use ----
     for m_id in ev("LF.MAPS.map((m) => m.id)"):
         r = ev("""(id) => { const meta = LF.emptyMeta(); meta.forks = { sniperFork: 'crit', mortarFork: 'cluster' }; meta.fall = 0.1; const g = new LF.Game(LF.mapById(id), meta); g.coins = 1e6; let k = 0;

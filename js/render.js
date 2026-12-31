@@ -13,8 +13,9 @@
   const rnd = (a, b) => a + Math.random() * (b - a);
   /* how a fireball cools, from start to end */
   const HEAT = ['#ffa012', '#ff6a0a', '#f7430a', '#cf2a08', '#8a1806'].map(rgb), heat = (p) => { const q = clamp(p, 0, 0.999) * (HEAT.length - 1), i = Math.floor(q); return mix3(HEAT[i], HEAT[i + 1], q - i); };
-  const C = { ice: rgb('#7fdcff'), mist: rgb('#3f9fe8'), fire: rgb('#ff6a18'), hot: rgb('#ffcf87'), gold: rgb('#ffc531'), red: rgb('#ff2a44'), violet: rgb('#9a62ff'), teal: rgb('#1fe0c2'), green: rgb('#4fe06a'), bolt: rgb('#a98bff'), cyan: rgb('#57e6f5'), line: rgb('#dfe6f2') };
-  const AIR = ['#5b6f9e', '#1fb6c4', '#9a5cff', '#ff6a9e'].map(rgb); // the dark around the boards, by depth
+  const C = { ice: rgb('#7fdcff'), mist: rgb('#3f9fe8'), fire: rgb('#ff6a18'), hot: rgb('#ffcf87'), gold: rgb('#ffc531'), red: rgb('#ff2a44'), violet: rgb('#9a62ff'), teal: rgb('#1fe0c2'), green: rgb('#4fe06a'), bolt: rgb('#a98bff'), cyan: rgb('#57e6f5'), line: rgb('#dfe6f2'), amber: rgb('#ffa51f'), stat: rgb('#d35cff'), shell: rgb('#5cc4ff'), sky: rgb('#5f8dff'), shut: rgb('#ff6a1c') };
+  const layerRgb = (i) => rgb(LF.LAYER_COLORS[i] || '#ffffff');
+  const DECK = [[-0.25, 0.08], [-0.25, -0.08], [-0.06, 0.08], [-0.06, -0.08]]; // where a Carrier's Regulars stand
   const GUNS = { flak: 0.2 }; // guns that sit to the side, fired in turn
   const boards = new Map(); // the last few stone boards, so starting a level again is instant
 
@@ -33,7 +34,7 @@
       this.sel = null; this.preview = null; this.targeting = null;
       this.reduced = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
       this.shakeOn = true; this.shake = 0; this.split = 0; this.wash = [0, 0, 0, 0]; this.hurt = 0;
-      this.foes = new WeakMap(); this.guns = new WeakMap(); this.vis = []; this.Ls = [];
+      this.foes = new WeakMap(); this.guns = new WeakMap(); this.signs = new WeakMap(); this.vis = []; this.Ls = [];
     }
     /* how much decoration this phone gets */
     get rich() { return [0.35, 0.6, 1, 1.25][this.S.q] * (this.reduced ? 0.5 : 1); }
@@ -77,7 +78,8 @@
     build() {
       const g = this.game, id = g.map.id, seed = LF.MAPS.indexOf(g.map) + 1;
       let set = boards.get(id);
-      if (set) boards.delete(id); else set = g.layers.map((L) => LF.boardModel(L, seed));
+      const look = LF.stageOf(g.map).look; this.look = LF.LOOKS[look]; this.airs = this.look.air.map(rgb); // the dark around the boards, by depth
+      if (set) boards.delete(id); else set = g.layers.map((L) => LF.boardModel(L, seed, look));
       boards.set(id, set);
       if (boards.size > 3) { const [old, gone] = boards.entries().next().value; boards.delete(old); for (const m of gone) this.S.free(m); }
       this.stone = set;
@@ -170,13 +172,13 @@
       if (!g || !this.fit) { S.begin(LF.camera({ tx: 0, ty: 0, tz: 0, yaw: 0, tilt: 0, s: 40, dist: 30, cx: this.vw / 2, cy: this.vh / 2, vw: this.vw, vh: this.vh }), { t: this.time, tint: [0.1, 0.2, 0.4], glow: 0.02, tile: 60 * this.dpr }); S.render(); return; }
       this.shake = Math.max(0, this.shake - dt * 1.7); this.split = Math.max(0, this.split - dt * 0.02); this.wash[3] = Math.max(0, this.wash[3] - dt * 1.6); this.hurt = Math.max(0, this.hurt - dt * 1.6);
       const j = this.shake * this.shake * 9, c = (this.c = this.cam(rnd(-j, j), rnd(-j, j))), e = c.e, d = this.dpr;
-      const li0 = clamp(Math.floor(this.depth), 0, g.nL - 1), tint = mix3(AIR[li0], AIR[Math.min(g.nL - 1, li0 + 1)], clamp(this.depth - li0, 0, 1));
+      const li0 = clamp(Math.floor(this.depth), 0, g.nL - 1), tint = mix3(this.airs[li0], this.airs[Math.min(g.nL - 1, li0 + 1)], clamp(this.depth - li0, 0, 1));
       // the dark behind it all is far away, so it hardly moves
       const f = this.fit, [mx, my] = this.rig.mid(), [P, K] = this.rig.at, far = (u) => lerp(P[u] * f.sFlat * P.k, K[u] * f.sStack * K.k, e) * 0.12;
-      S.begin(c, { t: this.time, tint, glow: 0.03, mid: [(mx - far('x')) * d, (my - far('y')) * d], tile: Math.max(f.sFlat, 24) * d * Math.pow(c.k, 0.2), bloom: 0.62, vig: 0.28, split: this.split, wash: this.wash });
+      S.begin(c, { t: this.time, tint, glow: this.look.glow, mid: [(mx - far('x')) * d, (my - far('y')) * d], tile: Math.max(f.sFlat, 24) * d * Math.pow(c.k, 0.2), bloom: 0.62, vig: 0.28, split: this.split, wash: this.wash });
       this.bars = []; this.words = [];
       for (let i = 0; i < g.nL; i++) this.drawLayer(i, c);
-      this.drawFalling(c);
+      this.drawFalling(c); this.drawTies(c);
       this.drawBits(dt, c);
       this.drawFx(dt, c);
       this.drawChoice(c);
@@ -217,17 +219,20 @@
         if (live) this.glow(x, y, 0.05, 0.75, C.red, busy ? 0.42 : 0.2);
       }
       for (const q of G.vias) {
-        const x = q.x + 0.5, y = q.y + 0.5, col = rgb(LF.LAYER_COLORS[i + 1] || '#ffffff'), left = g.sealed[q.key];
-        L.light(x, y, 0.1, 1.7, col, 1.3 + 0.3 * Math.sin(T * 3));
-        if (live) this.glow(x, y, -0.5, 0.6, col, 0.34 + 0.08 * Math.sin(T * 3));
+        const x = q.x + 0.5, y = q.y + 0.5, col = layerRgb(q.down), left = g.sealed[q.key], wide = q.gate ? this.drawDoor(L, q, x, y, live) : 1; // wide: how far open it is
+        L.light(x, y, q.up ? 0.5 : 0.1, 1.7, col, (1.3 + 0.3 * Math.sin(T * 3)) * wide);
+        if (live) { this.glow(x, y, q.up ? 0.3 : -0.5, 0.6, col, (0.34 + 0.08 * Math.sin(T * 3)) * wide); if (q.up && e < 0.6) S.sprite(x, y, L.z + 0.75, [c.right[0] * 0.34, c.right[1] * 0.34, 0], [0, 0, 0.75], col[0] * 0.8, col[1] * 0.8, col[2] * 0.8, 0, 8, q.x * 3 + q.y, 0, 0); }
         if (left > 0) {
           const drop = clamp((6 - left) / 0.22, 0, 1);
           L.put(LF.lidModel(clamp(Math.ceil(left), 1, 6)), x, y, 0.02 + (1 - drop) * (1 - drop) * 1.6, 1, Q.id, null, drop < 1 ? 0 : clamp(0.9 - (6 - left - 0.22) * 3, 0, 0.8));
           L.light(x, y, 0.5, 1.6, C.cyan, 1.6);
         }
-        if (e > 0.3 && i < g.nL - 1) S.sprite(x, y, L.z - c.gap / 2, [c.right[0] * 0.42, c.right[1] * 0.42, 0], [0, 0, -c.gap / 2], col[0] * e * 0.9, col[1] * e * 0.9, col[2] * e * 0.9, 0, 8, q.x * 3 + q.y, 0, 0);
+        // light in the shaft: it rains down one, and up a lift
+        if (e > 0.3) { const h = (q.up ? c.gap : -c.gap) / 2, k = e * 0.9 * (0.12 + 0.88 * wide); S.sprite(x, y, L.z + h, [c.right[0] * 0.42, c.right[1] * 0.42, 0], [0, 0, h], col[0] * k, col[1] * k, col[2] * k, 0, 8, q.x * 3 + q.y, 0, 0); }
       }
-      for (const q of G.arrivals) L.light(q.x + 0.5, q.y + 0.5, 0.4, 1.5, rgb(LF.LAYER_COLORS[i - 1] || '#ffffff'), 0.8);
+      for (const q of G.arrivals) L.light(q.x + 0.5, q.y + 0.5, 0.4, 1.5, layerRgb(q.from), 0.8);
+      for (const f of G.forks) this.drawSign(L, f, own);
+      if (g.map.sky && live) for (const p of G.paths) this.drawLane(p.air, c);
       if (G.core) this.drawCore(L, G.core, T, live);
       for (const q of sp.deps) {
         const t = g.towerAt(i, q.x, q.y), col = rgb(LF.RES[q.res].color), x = q.x + 0.5, y = q.y + 0.5;
@@ -254,8 +259,8 @@
       const g = this.game, q = this.gun(t), dt = this.dt, T = this.clock, x = t.x + 0.5, y = t.y + 0.5, D = LF.TOWERS[t.type], col = rgb(D.color), gem = t.res ? rgb(LF.RES[t.res].color) : null;
       const z = t.type === 'miner' ? 0.13 : PLAT;
       q.aim = turnTo(q.aim, t.aim, Math.min(1, dt * 20)); q.kick = Math.max(0, q.kick - dt * (q.kick * 9 + 0.1)); q.plunge = Math.max(0, q.plunge - dt * 1.6);
-      const x2 = { kick: q.kick, plunge: q.plunge, flash: 0, squash: 0, rise: 0 };
-      let lv = t.lv;
+      const x2 = { kick: q.kick, plunge: q.plunge, flash: 0, squash: 0, rise: 0 }, off = t.jam > 0;
+      let lv = t.lv; q.spin = (q.spin === undefined ? T + t.id * 0.7 : q.spin) + (off || T === q.t ? 0 : dt); q.t = T; // a stopped tower stops turning
       if (q.born < 0.5) { q.born += dt; const p = clamp(q.born / 0.42, 0, 1); x2.rise = p < 1 ? 0.02 + out(p) * 1.05 : 0; x2.squash = p < 1 ? 0 : 0.12; if (live) L.light(x, y, 0.3 + p * 0.5, 1.7, col, 5 * (1 - p)); }
       if (q.up) { // the new piece drops on, and the tower takes the hit
         const u = q.up; u.t += dt;
@@ -264,13 +269,39 @@
         else { if (!u.hit) { u.hit = 1; q.land = 0; this.slam(t); } if (p > 2) q.up = null; }
       }
       if (q.land < 0.4) { q.land += dt; const p = clamp(q.land / 0.34, 0, 1); x2.squash = 0.34 * (1 - p) * Math.cos(p * 9); x2.flash = 0.75 * (1 - p) * (1 - p); }
-      LF.putTower(L, t.type, lv, x, y, z, 1, q.aim, T + t.id * 0.7, gem, x2);
+      if (off && !q.up) x2.flash = 2;
+      LF.putTower(L, t.type, lv, x, y, z, 1, q.aim, q.spin, gem, x2);
       if (!live) return;
+      if (off) { // static crawls over it until it starts again
+        const n = Math.round(4 * Math.max(0.6, this.rich)), st = Math.floor(T * 14) + t.id * 31, r = LF.rng(st * 7919); r();
+        for (let i = 0; i < n; i++) { const a = r() * TAU, b = a + 0.7 + r(), u = 0.24 + r() * 0.14, v = 0.24 + r() * 0.14, h = PLAT + 0.12 + r() * 0.4; this.line([x + Math.cos(a) * u, y + Math.sin(a) * u, h], [x + Math.cos(b) * v, y + Math.sin(b) * v, h + (r() - 0.5) * 0.24], 0.03, C.stat, 4.2, 10, 0.05, 3); }
+        this.ring(x, y, PLAT + 0.03, 0.5 * Math.min(1, t.jam / 2) + 0.06, 3, C.stat, 1.7); return;
+      }
       if (g.collapseT > 0 && t.type !== 'miner') { const a = Math.min(1, g.collapseT); this.ring(x, y, PLAT + 0.03, 0.62 + 0.05 * Math.sin(T * 9 + t.id), 3, C.violet, 1.6 * a, 0.5); L.light(x, y, 0.8, 1.7, C.violet, 1.6 * a); }
       if (t.type === 'frost') this.drawMist(t, x, y, T);
       else if (t.type === 'arc') { L.light(x, y, 1, 1.5, col, 0.9 + 0.4 * Math.sin(T * 5 + t.id)); this.glow(x, y, PLAT + 0.6, 0.3, C.bolt, 0.5 + 0.16 * Math.sin(T * 11 + t.id)); }
       else if (t.type === 'miner' && g.started && this.rich > 0.5 && Math.random() < dt * 5) this.embers(1, t.layer, x + 0.42, y + rnd(-0.12, 0.12), 0.2, gem, 1.4);
       else if (t.type === 'anchor') for (const w of g.enemies) if (w.state === 'hold' && w.layer === t.layer && !w.dead && Math.hypot(w.x - x, w.y - y) <= t.s.range + 0.8) { this.line([x, y, PLAT + 0.42], [w.x, w.y, 0.25], 0.035, C.teal, 1.5 + 0.5 * Math.sin(T * 20), 10, 0.03, 4); this.line([x, y, PLAT + 0.42], [w.x, w.y, 0.25], 0.12, C.teal, 0.4, 10, 0.05, 4); }
+    }
+    /* a shaft that opens and shuts: blades slide in from under the road, and the lamps count down to the next change. Gives back how far open it is */
+    drawDoor(L, q, x, y, live) {
+      const g = this.game, [open, shut, at] = q.gate, p = (g.time + at) % (open + shut), on = p < open, k = on ? out(Math.min(1, p / 0.34)) : 1 - out(Math.min(1, (p - open) / 0.2)), left = on ? 1 - p / open : 1 - (p - open) / shut, col = on ? layerRgb(q.down) : C.shut;
+      for (let i = 0; i < 6; i++) { const a = (i * TAU) / 6; L.put(LF.bladeModel(), x + Math.cos(a) * k * 0.45, y + Math.sin(a) * k * 0.45, -k * 0.03, 1, Q.yaw(a)); }
+      L.put(LF.lampModel(Math.max(1, Math.ceil(left * LF.LAMPS))), x, y, 0, 1, Q.id, col); if (!on) L.light(x, y, 0.7, 1.5, C.shut, 0.5);
+      if (live) this.glow(x, y, 0.05, 0.62, col, on ? 0.08 : 0.1 + (p > open + shut - 1 ? 0.1 * Math.sin(this.clock * 20) : 0));
+      return k;
+    }
+    /* the arrow where a road splits */
+    drawSign(L, f, col) {
+      const w = this.game.way(f), a = LF.posAt(w, f.at + 0.5)[2]; let q = this.signs.get(f); if (!q) this.signs.set(f, (q = { a, hot: 0 }));
+      if (Math.abs(Math.atan2(Math.sin(a - q.a), Math.cos(a - q.a))) > 0.05) q.hot = 1;
+      q.a = turnTo(q.a, a, Math.min(1, this.dt * 12)); q.hot = Math.max(0, q.hot - this.dt * 1.4);
+      const x = f.x + 0.5, y = f.y + 0.5; L.put(LF.pointModel(), x, y, 0, 1, Q.yaw(q.a), mix3(col, WHITE, 0.25 + 0.5 * q.hot)); L.light(x, y, 0.4, 1.3, col, 0.7 + 2 * q.hot);
+    }
+    /* where flyers cut across: a line of dashes in the air, moving the way they go */
+    drawLane(p, c) {
+      const s = p.segs[0], ca = Math.cos(s.ang), sa = Math.sin(s.ang), T = this.clock;
+      for (let d = (T * 0.9) % 0.7; d < p.len; d += 0.7) { const k = Math.min(1, d * 1.4, (p.len - d) * 1.4), a = Math.min(p.len, d + 0.34); this.line([s.x0 + ca * d, s.y0 + sa * d, 0.56], [s.x0 + ca * a, s.y0 + sa * a, 0.56], 0.07, C.sky, 2.4 * k, 2, 0.8, 3); }
     }
     slam(t) {
       const D = LF.TOWERS[t.type], col = rgb(D.color), x = t.x + 0.5, y = t.y + 0.5;
@@ -322,9 +353,28 @@
       else if (w.type === 'healer') { h = 0.06 + 0.035 * Math.sin(T * 4 + ph) * go; if (live) this.glow(x, y, z + 0.25, 0.5, C.green, 0.22 + 0.1 * Math.sin(T * 4 + ph)); }
       else if (w.type === 'diver') { h = 0.22; rot = Q.mul(rot, Q.axis(1, 0, 0, q.roll * 4.5)); }
       else if (w.type === 'boss') { h = 0.03; rot = Q.yaw(q.roll * 1.4); L.light(x, y, z + 0.8, 2.4, C.red, 2 + 0.8 * Math.sin(T * 5)); if (live) { const p = fract(T * 0.7 + ph); this.ring(x, y, z + 0.03, 0.5 + p * 0.65, 3, C.red, 1.3 * (1 - p)); this.glow(x, y, z + 0.4, 1, C.red, 0.4); } }
-      if (w.state === 'hold' && !cold) { x += Math.sin(T * 34 + ph) * 0.025; y += Math.cos(T * 29 + ph) * 0.025; }
+      else if (w.type === 'echo') { rot = Q.yaw(T * 1.7 + ph); h = 0.03 + 0.03 * Math.sin(T * 5 + ph) * go; if (live) { const p = fract(T * 0.8 + ph); this.ring(x, y, z + 0.03, 0.24 + p * 0.34, 2, col, 0.9 * (1 - p)); } }
+      else if (w.type === 'carrier') h = 0.6 + 0.04 * Math.sin(T * 2.4 + ph) * go;
+      else if (w.type === 'jammer') { const near = clamp(1 - w.cd, 0, 1); rot = Q.yaw(T * (0.8 + near * 5) + ph); L.light(x, y, z + 0.5, 1.1, C.stat, 0.7 + near * 2); if (live) this.glow(x, y, z + 0.38, 0.24 + near * 0.2, C.stat, 0.7 + near * 1.6); }
+      else if (w.type === 'eigen') rot = Q.yaw(T * 0.5);
+      else if (w.type === 'interrupt') {
+        const J = D.jam, near = clamp(1 - w.cd / 1.1, 0, 1); rot = Q.yaw(TAU / 4 + 0.12 * Math.sin(T * 1.3)); h = 0.02 + 0.05 * near; L.light(x, y, z + 0.8, 2.2, C.amber, 0.9 + near * 1.6);
+        if (live) { this.flat(x, y, PLAT + 0.03, J.r, C.amber, 0.7 + 1.3 * near, 0, 6, 0.02, 34); this.glow(x, y, z + 0.5, 0.7, C.amber, 0.12 + near * 0.55); if (near > 0) this.ring(x, y, PLAT + 0.04, J.r * (1 - near) + 0.5, 3, C.hot, 1.6 * near); }
+      } else if (w.type === 'firmwall') {
+        L.light(x, y, z + 0.7, 2, C.red, 1.6 + 0.6 * Math.sin(T * 4));
+        if (w.shell > 0) { const f = w.shell / w.shellMax, hit = w.shellT > 0 ? 1 : 0; L.ghost(LF.domeModel(2 * Math.ceil((f * LF.DOME) / 2)), x, y, z, D.cover * s, Q.yaw(T * 0.12), mix3(C.shell, WHITE, 0.12 + 0.5 * hit), (0.42 + 0.3 * hit) * Math.min(1, this.k), true); if (live) this.ring(x, y, z + 0.025, D.cover, 2.4, C.shell, 1.1 + hit, 0.05); }
+      }
+      if ((w.state === 'hold' || w.wait) && !cold) { x += Math.sin(T * 34 + ph) * 0.02; y += Math.cos(T * 29 + ph) * 0.02; }
+      if (w.ghost) { L.ghost(LF.enemyModel(w.type), x, y, z + 0.02, s, rot, null, 0.3); return; } // not the real one
       const pop = 1 - q.land, big = s * (w.boss ? 0.92 : 1.06);
-      L.put(LF.enemyModel(w.type), x, y, z + h * s, big, rot, null, w.hitT > 0 ? -0.6 : 0, q.land > 0 ? 0.4 * q.land * Math.abs(Math.cos(pop * 8)) : 0, cold ? 1 : w.slowT > 0 ? 0.5 : 0, 0, ph);
+      L.put(LF.enemyModel(w.type), x, y, z + h * s, big, rot, null, w.hitT > 0 ? (D.named ? -0.2 : -0.6) : 0, q.land > 0 ? 0.4 * q.land * Math.abs(Math.cos(pop * 8)) : 0, cold ? 1 : w.slowT > 0 ? 0.5 : 0, 0, ph);
+      const lit = w.hitT > 0 ? -0.6 : 0;
+      if (w.type === 'carrier') {
+        const ca = Math.cos(q.yaw) * big, sa = Math.sin(q.yaw) * big, on = (m, u, v, up, k, r) => L.put(m, x + u * ca - v * sa, y + u * sa + v * ca, z + h * s + up * big, k * big, r, null, lit);
+        for (let i = 0; i < Math.min(4, w.cargo); i++) on(LF.enemyModel('regular'), DECK[i][0], DECK[i][1], 0.142, 0.34, rot);
+        for (const u of [0.24, -0.28]) for (const v of [0.4, -0.4]) on(LF.rotorModel(), u, v, 0.15, 1, Q.yaw((cold ? 0 : T * 19 * Math.sign(v)) + u));
+      } else if (w.type === 'plated') for (let i = 0; i < w.plates; i++) L.put(LF.plateModel(), x, y, z + h * s, big, Q.yaw(T * 0.9 * go + ph + (i * TAU) / 5), null, lit * 0.6);
+      else if (w.type === 'eigen') { L.put(LF.haloModel(), x, y, z + 0.75 * s, s, Q.mul(Q.axis(1, 0, 0, 0.2 * Math.sin(T * 0.9)), Q.yaw(-T * 1.4))); L.light(x, y, z + 1.5, 2.4, col, 0.7 + 0.2 * Math.sin(T * 5)); if (live) this.glow(x, y, z + 0.3, 1.1, col, 0.1); }
       if (cold) { L.put(LF.iceModel(), x, y, z + (w.air ? 0.42 : 0), D.r * 1.5 * s, Q.yaw(ph)); if (live) this.glow(x, y, z + 0.25, D.r * 2.2, C.ice, 0.3); }
       if (this.k > 0.6 && live && w.hp < w.maxHp && s > 0.6) this.bars.push([x, y, this.z + z + (w.air ? 0.62 : w.boss ? 0.5 : 0.2), w.boss ? 1.25 : 0.62, Math.max(0, w.hp / w.maxHp), D.r, this.k]);
     }
@@ -333,14 +383,24 @@
       const g = this.game, e = c.e, h = this.view.hand;
       for (const w of g.enemies) {
         if (w.dead || w.state !== 'fall') continue;
-        const f = w.fz, drop = f * f * (1.6 - 0.6 * f), z = -w.layer * c.gap - drop * c.gap, host = e < 0.5 && w.toLayer === h ? w.toLayer : drop < 0.5 || !this.Ls[w.toLayer] ? w.layer : w.toLayer, L = this.Ls[host] || this.Ls[w.toLayer] || this.Ls[w.layer];
+        const f = w.fz, drop = f * f * (1.6 - 0.6 * f), up = w.toLayer < w.layer, z = -(w.layer + (w.toLayer - w.layer) * drop) * c.gap, host = e < 0.5 && w.toLayer === h ? w.toLayer : drop < 0.5 || !this.Ls[w.toLayer] ? w.layer : w.toLayer, L = this.Ls[host] || this.Ls[w.toLayer] || this.Ls[w.layer];
         if (!L) continue;
         const from = e < 0.5 && host === h && w.layer < h ? clamp((f - 0.12) / 0.3, 0, 1) : 1;
         if (from <= 0) continue;
         this.z = L.z; this.k = Math.max(this.vis[host], 0.25) * from;
         const zz = z - L.z, col = rgb(LF.ENEMIES[w.type].color);
         this.drawFoe(L, w, w.x, w.y, zz, from, false);
-        this.line([w.x, w.y, zz + 2.2], [w.x, w.y, zz + 0.2], 0.16, col, 1.1, 2, 1.8, 3); this.glow(w.x, w.y, zz + 0.15, 0.45, col, 0.5);
+        this.line([w.x, w.y, zz + (up ? -1.8 : 2.2)], [w.x, w.y, zz + 0.2], 0.16, col, 1.1, 2, 1.8, 3); this.glow(w.x, w.y, zz + 0.15, 0.45, col, 0.5);
+      }
+    }
+    /* what holds the two bodies of an Echo together, and every body of Eigen: you see it in the Fan */
+    drawTies(c) {
+      if (c.e < 0.3) return;
+      for (const w of this.game.enemies) {
+        if (w.dead || !w.pals || !w.pals.length || w.state === 'fall') continue;
+        const o = w.pals.reduce((a, b) => (b.layer > w.layer && (!a || b.layer < a.layer) ? b : a), null); if (!o || o.state === 'fall') continue; // to the one right below it
+        const col = rgb(LF.ENEMIES[w.type].color), k = c.e * (w.hitT > 0 || o.hitT > 0 ? 2.6 : 0.8); this.z = 0; this.k = 1;
+        this.line([w.x, w.y, -w.layer * c.gap + 0.2], [o.x, o.y, -o.layer * c.gap + 0.3], 0.05, col, k, 10, 0.06, 4);
       }
     }
     drawBits(dt, c) {
@@ -414,7 +474,7 @@
           let n = 0;
           for (const w of g.enemies) if (!w.dead && w.state === 'fall' && w.toLayer === h && Math.abs(w.fx1 - q.x - 0.5) < 0.6 && Math.abs(w.fy1 - q.y - 0.5) < 0.6) n++;
           if (!n) continue;
-          const p = c.proj(q.x + 0.5, q.y + 0.5, -h * c.gap); S.text('\u25BC' + n, p[0] * d, (p[1] - c.s * 0.75) * d, clamp(c.s * 0.38, 12, 22) * d, LF.LAYER_COLORS[h - 1], a);
+          const p = c.proj(q.x + 0.5, q.y + 0.5, -h * c.gap); S.text('\u25BC' + n, p[0] * d, (p[1] - c.s * 0.75) * d, clamp(c.s * 0.38, 12, 22) * d, LF.LAYER_COLORS[q.from], a);
         }
       }
       for (const w of this.words) S.text(w.s, w.x * d, w.y * d, w.size * d, w.hex, w.a);
@@ -453,8 +513,8 @@
       const step = Math.floor(f.t / 0.045), rr = LF.rng((f.r0 * 1e6 + step * 77) | 0), a = q * (0.7 + 0.3 * (step % 2)); rr();
       for (let i = 0; i < f.pts.length - 1; i++) {
         const A = f.pts[i], B = f.pts[i + 1], n = 6, dx = B[0] - A[0], dy = B[1] - A[1], dz = B[2] - A[2], l = Math.hypot(dx, dy) || 1; let u = A;
-        for (let j = 1; j <= n; j++) { const t = j / n, o = (rr() - 0.5) * l * 0.28 * Math.sin(t * Math.PI), v = [A[0] + dx * t - (dy / l) * o, A[1] + dy * t + (dx / l) * o, A[2] + dz * t + (rr() - 0.5) * 0.12]; if (j === n) { v[0] = B[0]; v[1] = B[1]; } R.line(u, v, 0.14, C.bolt, 1.1 * a, 10, 0.02, 5); R.line(u, v, 0.034, WHITE, 5.5 * a, 10, 0.01, 3); u = v; }
-        R.glow(B[0], B[1], B[2], 0.4, C.bolt, 1.7 * a); L.light(B[0], B[1], 0.6, 1.6, C.bolt, 2.4 * a);
+        for (let j = 1; j <= n; j++) { const t = j / n, o = (rr() - 0.5) * l * 0.28 * Math.sin(t * Math.PI), v = [A[0] + dx * t - (dy / l) * o, A[1] + dy * t + (dx / l) * o, A[2] + dz * t + (rr() - 0.5) * 0.12]; if (j === n) { v[0] = B[0]; v[1] = B[1]; } R.line(u, v, 0.14, f.col || C.bolt, 1.1 * a, 10, 0.02, 5); R.line(u, v, 0.034, WHITE, 5.5 * a, 10, 0.01, 3); u = v; }
+        R.glow(B[0], B[1], B[2], 0.4, f.col || C.bolt, 1.7 * a); L.light(B[0], B[1], 0.6, 1.6, f.col || C.bolt, 2.4 * a);
       }
     },
     drill(R, f, p, q, L, c) {
@@ -494,13 +554,28 @@
       const D = LF.ENEMIES[v.type], col = rgb(D.color), z = D.air ? 0.55 : 0.2;
       R.add('flash', { layer: v.layer, x: v.x, y: v.y, z, r: v.boss ? 2 : 0.6, col, dur: v.boss ? 0.5 : 0.2, p: v.boss ? 2 : 1.3 }); R.add('ring', { layer: v.layer, x: v.x, y: v.y, z: 0, a: 0.15, b: v.boss ? 2.4 : 0.62, col, w: v.boss ? 7 : 3, p: 1.5, dur: v.boss ? 0.6 : 0.3 });
       R.burst(v.boss ? 26 : 7, v.layer, v.x, v.y, z, col, { v: v.boss ? 4.4 : 2.3, up: v.boss ? 5.5 : 3, s: v.boss ? 1.9 : 1.15, d: v.boss ? 1.1 : 0.7 });
+      if (v.also) for (const [x, y, li] of v.also) { R.add('flash', { layer: li, x, y, z, r: v.boss ? 1.4 : 0.5, col, dur: 0.3, p: 1.3 }); R.add('ring', { layer: li, x, y, z: 0, a: 0.15, b: v.boss ? 1.8 : 0.6, col, w: 3, p: 1.5, dur: 0.4 }); R.burst(v.boss ? 12 : 5, li, x, y, z, col, { v: 2.4, up: 3 }); }
       if (v.boss) { R.add('text', { layer: v.layer, x: v.x, y: v.y, s: '+' + v.coins, hex: '#ffc94a', size: 0.62, dur: 1.2 }); R.burst(10, v.layer, v.x, v.y, 0.4, WHITE, { m: LF.coinModel(), s: 0.24, v: 2.6, up: 6, d: 1.1 }); R.jolt(0.7); R.split = R.reduced ? 0 : 0.007; }
     },
     pulse(R, v) { const t = v.t, ice = t.type === 'frost'; R.add('ring', { layer: t.layer, x: t.x + 0.5, y: t.y + 0.5, z: PLAT, a: 0.3, b: t.s.range, col: ice ? C.ice : C.teal, w: 1.8, p: ice ? 0.5 : 0.8, fill: 0.1, dur: 0.8 }); },
-    fall(R, v) { const col = rgb(LF.LAYER_COLORS[v.to] || '#ffffff'); R.add('ring', { layer: v.layer, x: v.x, y: v.y, a: 0.62, b: 0.2, col, w: 5, p: 1.8, dur: 0.34 }); if (v.why === 'dive') R.burst(9, v.layer, v.x, v.y, 0.1, rgb(LF.ENEMIES.diver.color), { v: 2.4 }); },
-    land(R, v) { const col = rgb(LF.LAYER_COLORS[v.layer - 1] || '#ffffff'); R.add('ring', { layer: v.layer, x: v.x, y: v.y, a: 0.2, b: 0.85, col, w: 5, p: 1.8, dur: 0.36 }); R.add('beam', { layer: v.layer, x: v.x, y: v.y, r: 0.36, h: 3, col, p: 0.8, dur: 0.3 }); R.embers(5, v.layer, v.x, v.y, 0.08, mix3(col, WHITE, 0.3), 2.2); },
+    fall(R, v) { const col = rgb(LF.LAYER_COLORS[v.to] || '#ffffff'); R.add('ring', { layer: v.layer, x: v.x, y: v.y, a: 0.62, b: 0.2, col, w: 5, p: 1.8, dur: 0.34 }); if (v.why === 'dive') R.burst(9, v.layer, v.x, v.y, 0.1, rgb(LF.ENEMIES.diver.color), { v: 2.4 }); else if (v.why === 'cargo') R.burst(4, v.layer, v.x, v.y, 0.5, rgb(LF.ENEMIES.carrier.color), { v: 1.6 }); },
+    land(R, v) { const col = layerRgb(v.up ? v.layer + 1 : v.layer - 1); R.add('ring', { layer: v.layer, x: v.x, y: v.y, a: 0.2, b: 0.85, col, w: 5, p: 1.8, dur: 0.36 }); R.add('beam', { layer: v.layer, x: v.x, y: v.y, r: 0.36, h: 3, col, p: 0.8, dur: 0.3 }); R.embers(5, v.layer, v.x, v.y, 0.08, mix3(col, WHITE, 0.3), 2.2); },
     dive(R, v) { R.add('ring', { layer: v.layer, x: v.x, y: v.y, a: 0.2, b: 0.8, col: rgb(LF.ENEMIES.diver.color), w: 4, dur: 0.4 }); },
     hold(R, v) { R.add('ring', { layer: v.layer, x: v.x, y: v.y, a: 0.7, b: 0.45, col: C.teal, w: 4, p: 1.8, dur: 0.3 }); },
+    /* a Jammer or Interrupt stops some towers */
+    jam(R, v) {
+      const col = v.boss ? C.amber : C.stat, z = v.boss ? 0.5 : 0.38;
+      if (v.boss) { R.add('ring', { layer: v.layer, x: v.x, y: v.y, z: PLAT, a: 0.4, b: v.r, col, w: 9, p: 2.6, fill: 0.2, dur: 0.5 }); R.add('flash', { layer: v.layer, x: v.x, y: v.y, z: 0.5, r: 1.5, col, dur: 0.3, p: 1.6 }); if (R.vis[v.layer] > 0.5) R.jolt(0.3); }
+      for (const t of v.ts) { R.add('bolt', { layer: v.layer, col, pts: [[v.x, v.y, z], [t.x + 0.5, t.y + 0.5, PLAT + 0.4]], dur: 0.32 }); R.embers(5, v.layer, t.x + 0.5, t.y + 0.5, PLAT + 0.4, C.stat, 2.4); }
+    },
+    /* a plate comes off a Plated */
+    plate(R, v) { R.burst(v.n, v.layer, v.x, v.y, 0.25, WHITE, { m: LF.plateBit(), s: 1, v: 2.6, up: 4.2, d: 0.8 }); R.embers(3, v.layer, v.x, v.y, 0.25, C.gold, 2.6); if (!v.left) R.add('ring', { layer: v.layer, x: v.x, y: v.y, a: 0.2, b: 0.6, col: C.red, w: 3, p: 1.8, dur: 0.3 }); },
+    /* Firmwall's shell breaks, and grows back */
+    crack(R, v) { const r = LF.ENEMIES.firmwall.cover; R.add('ring', { layer: v.layer, x: v.x, y: v.y, z: 0.02, a: r * 0.8, b: r * 1.7, col: C.shell, w: 9, p: 2.4, dur: 0.5 }); R.add('flash', { layer: v.layer, x: v.x, y: v.y, z: 0.6, r: 2.2, col: C.shell, dur: 0.35, p: 1.8 }); for (let i = 0; i < 8; i++) { const a = (i * TAU) / 8; R.burst(3, v.layer, v.x + Math.cos(a) * r * 0.8, v.y + Math.sin(a) * r * 0.8, 0.5, C.shell, { v: 2.8, up: 3.6, s: 1.7, d: 0.9 }); } if (R.vis[v.layer] > 0.5) R.jolt(0.35); },
+    shell(R, v) { R.add('ring', { layer: v.layer, x: v.x, y: v.y, z: 0.02, a: 0.3, b: LF.ENEMIES.firmwall.cover, col: C.shell, w: 7, p: 2.2, fill: 0.2, dur: 0.45 }); },
+    /* the real Eigen is on another layer now: the arrow says which */
+    jump(R, v) { const col = rgb(LF.ENEMIES.eigen.color); for (const [li, x, y] of [[v.layer, v.x, v.y], [v.to, v.x1, v.y1]]) { R.add('beam', { layer: li, x, y, r: 0.6, h: 6, col, p: 1.8, dur: 0.6 }); R.add('ring', { layer: li, x, y, z: 0.03, a: 0.4, b: 2.2, col, w: 8, p: 2.2, dur: 0.6 }); R.burst(10, li, x, y, 0.7, col, { v: 3.4, up: 4 }); } R.add('text', { layer: v.layer, x: v.x, y: v.y, s: (v.to > v.layer ? '\u25BC' : '\u25B2') + (v.to + 1), hex: LF.LAYER_COLORS[v.to], size: 0.8, dur: 1.6 }); R.jolt(0.35); },
+    gate(R, v) { R.add('ring', { layer: v.layer, x: v.x, y: v.y, z: 0.05, a: v.open ? 0.4 : 0.85, b: v.open ? 0.9 : 0.42, col: v.open ? layerRgb(v.to) : C.shut, w: 4, p: 1.5, dur: 0.34 }); },
     heal(R, v) { R.add('ring', { layer: v.layer, x: v.x, y: v.y, z: 0.02, a: 0.2, b: 1.6, col: C.green, w: 2.2, p: 1, fill: 0.22, dur: 0.55 }); },
     leak(R, v, g) { const q = g.layers[v.layer].core, x = q ? q.x + 0.5 : v.x, y = q ? q.y + 0.5 : v.y; R.hurt = 1; R.add('ring', { layer: v.layer, x, y, z: PLAT, a: 0.3, b: 2.6, col: C.red, w: 8, p: 2.4, dur: 0.6 }); R.add('text', { layer: v.layer, x, y, s: '-' + v.n, hex: '#ff5a6a', size: 0.6, dur: 1 }); R.burst(8, v.layer, x, y, 0.5, C.violet, { v: 3 }); R.jolt(v.boss ? 0.8 : 0.35); R.tint([1, 0.015, 0.06], v.boss ? 1.4 : 0.8); },
     build(R, v) { const t = v.t, col = rgb(LF.TOWERS[t.type].color), x = t.x + 0.5, y = t.y + 0.5; R.gun(t).born = 0; R.add('ring', { layer: t.layer, x, y, z: PLAT, a: 0.75, b: 0.45, col, w: 5, p: 2, dur: 0.4 }); R.add('beam', { layer: t.layer, x, y, r: 0.42, h: 2.4, col, p: 0.7, dur: 0.42 }); R.embers(8, t.layer, x, y, PLAT + 0.1, col, 2.6); },

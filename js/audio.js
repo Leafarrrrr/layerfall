@@ -13,7 +13,7 @@
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
     this.noise = buf;
   };
-  const GAP = { shot: 0.05, sniper: 0.06, kill: 0.035, boom: 0.06, arc: 0.07, drill: 0.07, frost: 0.2, fall: 0.08, land: 0.08, leak: 0.12, heal: 0.3, ui: 0.03 };
+  const GAP = { shot: 0.05, sniper: 0.06, kill: 0.035, boom: 0.06, arc: 0.07, drill: 0.07, frost: 0.2, fall: 0.08, land: 0.08, leak: 0.12, heal: 0.3, ui: 0.03, plate: 0.05, jam: 0.1, gate: 0.2 };
   function env(g, t, a, peak, dec) { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + dec); }
   function tone(type, f0, f1, dur, vol, t0) {
     const c = Au.ctx, o = c.createOscillator(), g = c.createGain(), t = t0 || c.currentTime;
@@ -59,6 +59,13 @@
       case 'win': [0, 0.1, 0.2, 0.32].forEach((d, i) => tone('triangle', 392 * [1, 1.26, 1.5, 2][i], 0, 0.22, 0.12, now + d)); break;
       case 'lose': [0, 0.14, 0.28].forEach((d, i) => tone('triangle', 330 * [1, 0.84, 0.66][i], 0, 0.3, 0.12, now + d)); break;
       case 'heal': tone('sine', 880, 1320, 0.12, 0.03); break;
+      case 'jam': noise(0.16, 0.12, 'bandpass', 2600 * r); tone('sawtooth', 520 * r, 90, 0.22, 0.07); break;
+      case 'shock': noise(0.35, 0.22, 'bandpass', 1300); tone('sawtooth', 300, 45, 0.5, 0.16); tone('square', 150, 40, 0.4, 0.07); break;
+      case 'plate': tone('triangle', 2100 * r, 1500, 0.07, 0.07); tone('sine', 3300 * r, 0, 0.05, 0.03); break;
+      case 'crack': noise(0.4, 0.26, 'highpass', 2400); [0, 0.05, 0.11].forEach((d, i) => tone('triangle', 1900 - i * 420, 500, 0.16, 0.07, now + d)); break;
+      case 'shell': tone('sine', 260, 780, 0.35, 0.09); tone('triangle', 390, 1170, 0.35, 0.05); break;
+      case 'jump': tone('sine', 1400, 180, 0.4, 0.12); tone('sawtooth', 90, 320, 0.4, 0.07); noise(0.25, 0.08, 'bandpass', 1800); break;
+      case 'gate': tone('square', opt ? 190 : 120, opt ? 260 : 70, 0.07, 0.035); noise(0.05, 0.05, 'lowpass', 1200); break;
       case 'ui': tone('square', 1000, 0, 0.025, 0.03); break;
       case 'deny': tone('square', 200, 150, 0.08, 0.06); break;
       default: break;
@@ -82,6 +89,9 @@
         case 'sell': this.play('sell'); break;
         case 'heal': this.play('heal'); break;
         case 'pulse': if (v.t.type === 'frost') this.play('frost'); break;
+        case 'jam': if (v.boss || v.ts.length) this.play(v.boss ? 'shock' : 'jam'); break;
+        case 'plate': case 'crack': case 'shell': case 'jump': this.play(v.e); break;
+        case 'gate': if (LF.R && LF.R.view.hand === v.layer) this.play('gate', v.open); break;
         case 'ability': this.play(v.name === 'freeze' ? 'freeze' : v.name === 'collapse' ? 'collapse' : 'ability'); break;
         case 'end': this.play(v.won ? 'win' : 'lose'); break;
         default: break;

@@ -326,9 +326,67 @@
       m.fade = (x, y, z) => Math.min(1, 0.5 + z * 1.6); m.paint(lit(C, -0.35), 0.04, 0.7).prism(star(6, 0.56, 0.36), 0.02, 0.2, 0.05); m.paint(C, 0.1, 0.7).prism(star(6, 0.45, 0.3, TAU / 12), 0.2, 0.36, 0.05, 0.03);
       m.ring(6, () => { m.move(0.42, 0, 0.16).lean(0.5); m.paint('#ffb3c0', 0.15, 0.9).gem(4, [[0.05, 0], [0.04, 0.1], [0.002, 0.26]], 0, true); }); m.paint('#fff0f3', 0.78, 0.8).gem(6, [[0.12, 0.34], [0.16, 0.42], [0.08, 0.54]]);
     },
+    /* rings going out from a bright middle, like a sound */
+    echo(m, C) {
+      m.paint(lit(C, -0.42), 0.08, 0.7).hoop(0.275, 0.05, 0.07, 6, 4); m.paint(lit(C, -0.05), 0.2, 0.7).hoop(0.185, 0.042, 0.17, 6, 4); m.paint(lit(C, 0.4), 0.42, 0.7).hoop(0.105, 0.032, 0.265, 6, 4);
+      m.paint('#f2feff', 0.8, 0.9).gem(6, [[0.003, 0.03], [0.07, 0.17], [0.003, 0.37]], 0, true); m.ring(3, () => { m.paint(lit(C, -0.5), 0, 0.7).box(0.1, -0.022, 0.05, 0.29, 0.022, 0.09, 0.01); });
+    },
+    /* an open barge: what it carries stands on its deck, and you see it get emptier */
+    carrier(m, C) {
+      const H = [[0.47, 0], [0.32, 0.17], [-0.34, 0.2], [-0.44, 0.1], [-0.44, -0.1], [-0.34, -0.2], [0.32, -0.17]];
+      m.paint(lit(C, -0.3), 0.04, 0.6).prism(H, -0.02, 0.06, 0.03); m.paint('#3b2a24', 0, 0.3).prism([[0.2, 0.13], [-0.36, 0.15], [-0.36, -0.15], [0.2, -0.13]], 0.055, 0.065);
+      m.both(() => m.paint(C, 0.1, 0.7).prism([[0.3, 0.165], [0.24, 0.125], [-0.33, 0.145], [-0.36, 0.195]], 0.05, 0.16, 0.02)); m.paint(C, 0.1, 0.7).prism([[-0.35, 0.18], [-0.45, 0.09], [-0.45, -0.09], [-0.35, -0.18]], 0.05, 0.16, 0.02);
+      m.paint(lit(C, 0.1), 0.1, 0.7).prism([[0.5, 0], [0.33, 0.165], [0.2, 0.13], [0.2, -0.13], [0.33, -0.165]], 0.05, 0.17, 0.035, 0.03); m.paint('#fff1d6', 0.7, 0.9).gem(4, [[0.075, 0.18], [0.07, 0.21], [0.02, 0.26]], 0); m.paint('#fff1d6', 0.72).box(0.3, -0.05, 0.19, 0.38, 0.05, 0.215, 0.012);
+      for (const x of [0.24, -0.28]) m.both(() => { m.paint(IRON, 0, 0.5).tube([x, 0.14, 0.07], [x, 0.36, 0.13], 0.028, 0.024, 5); m.at(() => { m.move(x, 0.4, 0); m.paint(lit(C, -0.12), 0.08, 0.7).hoop(0.125, 0.026, 0.14, 10, 4); m.paint(INK, 0, 0.5).prism(reg(6, 0.035), 0.08, 0.17, 0.01); }); });
+    },
+    /* three prongs round a ball of static */
+    jammer(m, C) {
+      m.fade = (x, y, z) => Math.min(1, 0.5 + z * 2.5); m.paint('#2c2138', 0, 0.5).prism(reg(6, 0.27, TAU / 12), 0, 0.09, 0.035); m.paint(C, 0.55).collar(reg(6, 0.24, TAU / 12), reg(6, 0.205, TAU / 12), 0.085, 0.105);
+      m.paint(C, 0.12, 0.75).gem(6, [[0.15, 0.08], [0.17, 0.14], [0.06, 0.22]]); m.ring(3, () => { m.paint(PALE, 0, 0.9).tube([0.2, 0, 0.08], [0.29, 0, 0.3], 0.042, 0.036, 5); m.paint(lit(C, 0.45), 0.4, 0.7).tube([0.29, 0, 0.29], [0.15, 0, 0.5], 0.036, 0.006, 5); });
+      m.paint('#ffeaff', 0.85, 0.9).ball(0.075, 0, 0, 0.36);
+    },
+    /* only what is inside: its plates are drawn one by one, because they come off */
+    plated(m, C) {
+      m.fade = (x, y, z) => Math.min(1, 0.45 + z * 3); m.paint('#5a1622', 0, 0.6).prism(reg(5, 0.17, TAU / 10), 0, 0.08, 0.03); m.paint('#ff3049', 0.34, 0.9).gem(5, [[0.12, 0.05], [0.155, 0.15], [0.05, 0.3]]); m.paint('#d9a94e', 0.05, 0.9).collar(reg(5, 0.19, TAU / 10), reg(5, 0.15, TAU / 10), 0.07, 0.11, 0.012);
+    },
+    /* a column cut into four, with light in the cuts */
+    eigen(m, C) {
+      m.fade = (x, y, z) => Math.min(1, 0.45 + z * 1.4); m.paint('#efdcff', 0.7).prism(reg(6, 0.15), 0.05, 1.02);
+      [[0.4, 0, 0.26, -0.3, 0], [0.34, 0.33, 0.58, -0.12, 0.26], [0.28, 0.65, 0.86, 0.02, 0.52]].forEach(([r, a, b, k, t]) => { m.paint(lit(C, k), 0.09, 0.85).prism(reg(6, r, t), a, b, 0.06, 0.02); m.paint(lit(C, 0.5), 0.5).collar(reg(6, r + 0.012, t), reg(6, r - 0.01, t), (a + b) / 2 - 0.018, (a + b) / 2 + 0.018); });
+      m.paint(lit(C, 0.2), 0.16, 1).gem(6, [[0.12, 0.93], [0.21, 1.04], [0.003, 1.46]], 0.78, true); m.ring(3, () => { m.move(0.36, 0, 0.0).lean(0.24); m.paint(lit(C, 0.1), 0.12, 0.9).crystal(4, 0.075, 0.36, 0.6); }, 0.5);
+    },
+    /* the stop sign, with a pause mark that glows when it's about to strike */
+    interrupt(m, C) {
+      const O = (r) => reg(8, r, TAU / 16); m.fade = (x, y, z) => Math.min(1, 0.45 + z * 1.8);
+      m.paint('#33241a', 0, 0.5).prism(O(0.5), 0, 0.12, 0.04); m.ring(8, () => { m.paint(lit(C, -0.42), 0.05, 0.7).prism([[0.44, 0.1], [0.6, 0.07], [0.6, -0.07], [0.44, -0.1]], 0.02, 0.14, 0.025); m.paint('#ffe9bd', 0.75).box(0.575, -0.03, 0.05, 0.605, 0.03, 0.09); });
+      m.paint(C, 0.1, 0.7).prism(O(0.49), 0.1, 0.32, 0.06); m.paint('#fff4dc', 0.36, 0.5).collar(O(0.4), O(0.355), 0.31, 0.345); m.paint(lit(C, -0.2), 0.08, 0.7).prism(O(0.33), 0.31, 0.37, 0.02);
+      for (const y of [-0.105, 0.105]) m.paint('#ffffff', 0.72, 0.4).box(-0.17, y - 0.05, 0.36, 0.17, y + 0.05, 0.47, 0.018);
+    },
+    /* a fortress, with its heart showing in the middle */
+    firmwall(m, C) {
+      m.fade = (x, y, z) => Math.min(1, 0.45 + z * 1.6); const W = 0.4; m.paint(lit(C, -0.5), 0, 0.6).prism(rect(-W - 0.06, -W - 0.06, W + 0.06, W + 0.06), 0, 0.1, 0.04); m.paint(lit(C, -0.18), 0.05, 0.7).collar(rect(-W, -W, W, W), rect(-W + 0.13, -W + 0.13, W - 0.13, W - 0.13), 0.08, 0.32, 0.02);
+      m.ring(4, () => { m.paint(lit(C, 0.05), 0.08, 0.7); for (const y of [-0.15, 0, 0.15]) m.box(W - 0.125, y - 0.045, 0.31, W - 0.01, y + 0.045, 0.385, 0.012); m.paint(lit(C, 0.55), 0.6).box(W - 0.005, -0.1, 0.16, W + 0.006, 0.1, 0.2); });
+      m.ring(4, () => { m.move(W * 1.32, 0, 0); m.paint(C, 0.08, 0.75).prism(reg(6, 0.155), 0.04, 0.44, 0.03); m.paint(PALE, 0, 0.9).collar(reg(6, 0.17), reg(6, 0.11), 0.42, 0.485, 0.012); m.paint(lit(C, 0.5), 0.7).gem(6, [[0.09, 0.43], [0.003, 0.6]], 0, true); }, TAU / 8);
+      m.paint('#2a1420', 0, 0.5).prism(reg(8, 0.24, TAU / 16), 0.08, 0.2, 0.03); m.paint('#ff2f4e', 0.42, 0.9).gem(6, [[0.12, 0.16], [0.18, 0.31], [0.04, 0.52]]);
+    },
   };
   LF.foeModel = (m, type) => ENEMY[type](m, LF.ENEMIES[type].color); // built into another model
   LF.enemyModel = (type) => memo('e|' + type, () => { const m = new Model(); ENEMY[type](m, LF.ENEMIES[type].color); return m; });
+  /* the plates round a Plated, the blades of a Carrier, the ring round Eigen */
+  LF.plateModel = () => memo('plate', () => { const m = new Model(); m.at(() => { m.move(0.25, 0, 0.16).lean(0.95); m.paint('#f1e2c4', 0.05, 0.85).prism(reg(6, 0.15, TAU / 12), -0.02, 0.03, 0.02); m.paint('#d9a94e', 0.05, 0.95).collar(reg(6, 0.115, TAU / 12), reg(6, 0.09, TAU / 12), 0.028, 0.042); }); return m; });
+  LF.plateBit = () => memo('platebit', () => { const m = new Model(); m.airy = true; m.paint('#f1e2c4', 0.08, 0.85).prism(reg(6, 0.12), -0.02, 0.02, 0.012); return m; });
+  LF.rotorModel = () => memo('rotor', () => { const m = new Model(); m.paint('#ffe3c4', 0.3, 0.4); m.ring(3, () => m.prism([[0.02, 0.018], [0.115, 0.034], [0.115, -0.01], [0.02, -0.018]], 0, 0.014)); return m; });
+  LF.haloModel = () => memo('halo', () => { const m = new Model(), C = LF.ENEMIES.eigen.color; m.paint(lit(C, 0.45), 0.55, 0.8).hoop(0.56, 0.022, 0, 18, 4); m.ring(6, () => { m.move(0.56, 0, 0); m.paint('#f6eaff', 0.55, 0.9).gem(4, [[0.003, -0.13], [0.055, 0], [0.003, 0.13]], 0, true); }); return m; });
+  /* Firmwall's shell: a dome of plates, k of them left out of 40 */
+  LF.DOME = 40;
+  LF.domeModel = (k) => memo('dome|' + k, () => {
+    const m = new Model(), t = 1.618, V = [[-1, t, 0], [1, t, 0], [-1, -t, 0], [1, -t, 0], [0, -1, t], [0, 1, t], [0, -1, -t], [0, 1, -t], [t, 0, -1], [t, 0, 1], [-t, 0, -1], [-t, 0, 1]].map(norm), F = [[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8], [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]], mid = (a, b) => norm([a[0] + b[0], a[1] + b[1], a[2] + b[2]]), T = [];
+    for (const [a, b, c] of F) { const A3 = V[a], B = V[b], D = V[c], p = mid(A3, B), q = mid(B, D), r = mid(D, A3); T.push([A3, p, r], [p, B, q], [r, q, D], [p, q, r]); }
+    const up = T.filter((f) => f[0][2] + f[1][2] + f[2][2] > -0.02), r = LF.rng(12); for (let i = up.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [up[i], up[j]] = [up[j], up[i]]; }
+    m.airy = true; m.paint('#ffffff', 0.12, 0.5, 0, 1);
+    for (const f of up.slice(0, Math.round((up.length * k) / LF.DOME))) { const c = [0, 1, 2].map((i) => (f[0][i] + f[1][i] + f[2][i]) / 3), g = f.map((p) => [0, 1, 2].map((i) => c[i] + (p[i] - c[i]) * 0.9)).map((p) => [p[0], p[1], Math.max(0.01, p[2])]); m.tri(g[0], g[1], g[2], [0, 0, 0]); }
+    return m;
+  });
   /* bits that fly off */
   /* airy: sparks, shards and fire throw no shadow, or they would leave dark specks on the road */
   LF.shardModel = (k) => memo('shard|' + k, () => { const m = new Model(); m.airy = true; m.paint('#ffffff', 0.16, 0.6, 0, 1); if (k === 0) m.gem(3, [[0.003, -0.06], [0.055, 0], [0.003, 0.05]], 0, true); else if (k === 1) m.gem(4, [[0.03, -0.04], [0.045, 0.02], [0.01, 0.05]]); else m.box(-0.04, -0.03, -0.02, 0.04, 0.03, 0.02, 0.01); return m; });
@@ -339,6 +397,12 @@
   LF.shellModel = () => memo('shell', () => { const m = new Model(); m.paint('#3a3f4c', 0, 0.8).ball(0.085, 0, 0, 0); m.paint('#ff8a2a', 0.8).hoop(0.08, 0.018, 0, 8, 4); return m; });
   /* a lid over a shaft: six wedges, one goes every second */
   LF.lidModel = (k) => memo('lid|' + k, () => { const m = new Model(); for (let i = 0; i < k; i++) m.at(() => { m.turn(-TAU / 4 + (i + 0.5) * TAU / 6); m.paint('#1d5a6c', 0.06, 0.8).prism([[0.05, 0], [0.44, 0.23], [0.5, 0], [0.44, -0.23]], 0.03, 0.13, 0.03); m.paint('#5fe4ff', 0.8).prism([[0.16, 0.03], [0.36, 0.03], [0.36, -0.03], [0.16, -0.03]], 0.13, 0.142); }); return m; });
+  /* a shaft that opens and shuts: six blades that slide in under the road, and a ring of lamps that count down */
+  LF.bladeModel = () => memo('blade', () => { const m = new Model(); m.paint('#2f3541', 0, 0.7).prism([[0.0, 0.0], [0.4, 0.231], [0.47, 0], [0.4, -0.231]], -0.075, -0.012, 0.012); m.paint('#ff7a26', 0.6).prism([[0.14, 0.026], [0.34, 0.042], [0.34, -0.042], [0.14, -0.026]], -0.013, -0.004); return m; });
+  LF.LAMPS = 12;
+  LF.lampModel = (k) => memo('lamps|' + k, () => { const m = new Model(); for (let i = 0; i < LF.LAMPS; i++) m.at(() => { m.turn(-TAU / 4 + ((i + 0.5) * TAU) / LF.LAMPS); if (i < k) m.paint('#ffffff', 0.8, 0.3, 0, 1); else m.paint('#23262e', 0, 0.4); m.box(0.455, -0.05, 0.04, 0.495, 0.05, 0.075, 0.008); }); return m; });
+  /* where a road splits: an arrow on a turntable */
+  LF.pointModel = () => memo('point', () => { const m = new Model(); m.paint('#ffffff', 0.62, 0.3, 0, 1).prism([[0.3, 0], [0.06, 0.2], [0.06, 0.085], [-0.22, 0.085], [-0.22, -0.085], [0.06, -0.085], [0.06, -0.2]], 0.012, 0.03, 0.006); return m; });
   /* what a Strike drops */
   LF.meteorModel = () => memo('meteor', () => { const m = new Model(); m.paint('#ff7a2a', 0.5, 0.5).gem(6, [[0.05, -0.34], [0.26, -0.12], [0.24, 0.1], [0.1, 0.36]]); m.paint('#ffe9b0', 0.85).gem(5, [[0.14, -0.4], [0.16, -0.3], [0.05, -0.2]]); return m; });
   LF.iceModel = () => memo('ice', () => { const m = new Model(); m.paint('#bfeeff', 0.22, 1); const r = LF.rng(5); m.ring(7, () => { m.move(0.8 + r() * 0.2, 0, 0).lean(0.35 + r() * 0.3); m.crystal(4, 0.16 + r() * 0.1, 0.55 + r() * 0.5, 0.55, r() * 3); }); return m; });
@@ -391,14 +455,63 @@
     }
     return out;
   }
-  /* cool charcoal slabs, and a smooth paler road with a little of its layer's colour */
-  const STONE = ['#353a46', '#3e4451', '#2f333e', '#464d5c'], ROAD = ['#7a7f8b', '#5a7681', '#6c6784', '#796776'];
-  LF.boardModel = function (L, seed) {
+  /* What a board is cut from. stone: the slabs, road: one per layer, seam: the light between the slabs, air: the dark behind it all, one per layer.
+     inlay: what runs through the slabs (see INLAY) */
+  LF.LOOKS = {
+    // cool charcoal slabs, and a smooth paler road with a little of its layer's colour
+    slate: { stone: ['#353a46', '#3e4451', '#2f333e', '#464d5c'], road: ['#7a7f8b', '#5a7681', '#6c6784', '#796776'], floor: '#101217', seam: 0, bolt: '#2f333c', rib: '#33373f', slot: 0, bed: ['#2b2e36', '#1a1c22', '#31353f', '#262931'], ledge: '#23262e', wall: '#2c3039', rock: ['#2a2d36', '#33373f'], air: ['#5b6f9e', '#1fb6c4', '#9a5cff', '#ff6a9e'], glow: 0.03 },
+    // lapis, with a bundle of gold lines laid into it and light running along them
+    lapis: { stone: ['#1b2d5e', '#223a75', '#16254e', '#2a4788'], road: ['#626d8b', '#48697d', '#5c5788', '#6d5378'], floor: '#070c1c', seam: 0, bolt: '#b98a34', rib: '#16244c', slot: 0, bed: ['#1a2a56', '#0e1730', '#213268', '#172448'], ledge: '#152042', wall: '#1c2b57', rock: ['#18254b', '#223467'], air: ['#3d63ff', '#1f9fd6', '#7d5cff', '#c56ab0'], glow: 0.035, inlay: 'bus' },
+    // obsidian over embers: the heat shows in the seams
+    ember: { stone: ['#221e26', '#2c2630', '#1a171d', '#362e39'], road: ['#756b6a', '#51707a', '#665d80', '#785f70'], floor: '#ff4a10', seam: 0.5, bolt: '#5b3a2c', rib: '#1b171e', slot: 0.7, bed: ['#2a2229', '#160f12', '#342a31', '#231b21'], ledge: '#1d1820', wall: '#2a222c', rock: ['#221c24', '#2f2630'], air: ['#ff5a24', '#d8562c', '#c2468c', '#ff5a6e'], glow: 0.034 },
+    // rose quartz that once broke, mended with gold
+    quartz: { stone: ['#5e2f4d', '#71395d', '#4e2740', '#83446c'], road: ['#817379', '#527680', '#6f658e', '#855d73'], floor: '#1a0914', seam: 0, bolt: '#d9a94e', rib: '#48243b', slot: 0, bed: ['#4d2740', '#27121f', '#5c3049', '#3f1f34'], ledge: '#3d1e32', wall: '#502842', rock: ['#432237', '#5a2e4a'], air: ['#ff5fa8', '#4f9fd0', '#a862ff', '#ff6a9e'], glow: 0.032, inlay: 'veins' },
+  };
+  const TOP = PLAT + 0.032; // just over the highest slab
+  /* a strip of metal lying on the slabs from a to b. ph: how far the running light is on, or nothing for a plain shine */
+  const strip = (m, a, b, w0, w1, hex, glow, ph) => { const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1, nx = -dy / l, ny = dx / l; m.paint(hex, glow, ph === undefined ? 0.9 : 0.03 + 0.46 * (((ph % 1) + 1) % 1), 1); m.quad([a[0] + nx * w0, a[1] + ny * w0, TOP], [b[0] + nx * w1, b[1] + ny * w1, TOP], [b[0] - nx * w1, b[1] - ny * w1, TOP], [a[0] - nx * w0, a[1] - ny * w0, TOP], [a[0], a[1], -9]); };
+  const INLAY = {
+    /* three lines side by side wander over the slabs, and end in a plug */
+    bus(m, r, cells, up) {
+      const free = cells.filter((c) => c.kind === 'plat').map((c) => c.x + ',' + c.y), used = new Set(), DIR = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+      for (let tries = 0, left = Math.round(free.length * 0.62); tries < 60 && left > 0; tries++) {
+        const k = free[Math.floor(r() * free.length)]; if (used.has(k)) continue;
+        let [x, y] = k.split(',').map(Number), d = Math.floor(r() * 4); const run = [[x, y]]; used.add(k);
+        for (let n = 0; n < 9; n++) {
+          const opts = [d, d, d, (d + 1) % 4, (d + 3) % 4].filter((q) => up(x + DIR[q][0], y + DIR[q][1]) && !used.has((x + DIR[q][0]) + ',' + (y + DIR[q][1]))); if (!opts.length) break;
+          d = opts[Math.floor(r() * opts.length)]; x += DIR[d][0]; y += DIR[d][1]; run.push([x, y]); used.add(x + ',' + y);
+        }
+        if (run.length < 3) continue; left -= run.length;
+        const P = run.filter((p, i) => i === 0 || i === run.length - 1 || (run[i + 1][0] - p[0]) * (p[1] - run[i - 1][1]) !== (run[i + 1][1] - p[1]) * (p[0] - run[i - 1][0])).map(([a, b]) => [a + 0.5, b + 0.5]), start = r() * 3;
+        for (const o of [-0.085, 0, 0.085]) {
+          const Q = P.map((p, i) => { const a = P[i - 1], b = P[i + 1], n = (u, v) => { const l = Math.hypot(v[0] - u[0], v[1] - u[1]); return [-(v[1] - u[1]) / l, (v[0] - u[0]) / l]; }, n0 = a && n(a, p), n1 = b && n(p, b); return n0 && n1 ? [p[0] + (n0[0] + n1[0]) * o, p[1] + (n0[1] + n1[1]) * o] : [p[0] + (n0 || n1)[0] * o, p[1] + (n0 || n1)[1] * o]; });
+          let at = start + o * 3;
+          for (let i = 1; i < Q.length; i++) { const a = Q[i - 1], b = Q[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(l / 0.25)); for (let q = 0; q < n; q++) strip(m, [a[0] + ((b[0] - a[0]) * q) / n, a[1] + ((b[1] - a[1]) * q) / n], [a[0] + ((b[0] - a[0]) * (q + 1)) / n, a[1] + ((b[1] - a[1]) * (q + 1)) / n], 0.017, 0.017, '#ffc65a', 0.3, (at + (l * q) / n) / 7); at += l; }
+        }
+        for (const p of [P[0], P[P.length - 1]]) m.at(() => { m.move(p[0], p[1], 0); m.paint('#d9a441', 0.04, 0.9, 1).prism(rect(-0.15, -0.15, 0.15, 0.15), PLAT - 0.02, PLAT + 0.055, 0.02); m.paint('#ffe2a0', 0.34, 0, 0).prism(rect(-0.075, -0.075, 0.075, 0.075), PLAT + 0.05, PLAT + 0.062); });
+      }
+    },
+    /* cracks that wander across the board, filled with gold */
+    veins(m, r, cells, up) {
+      const free = cells.filter((c) => c.kind === 'plat'), on = (x, y) => up(Math.floor(x), Math.floor(y));
+      const grow = (x, y, a, w, n) => {
+        for (let i = 0; i < n && w > 0.008; i++) {
+          const l = 0.2 + r() * 0.3, b = a + (r() - 0.5) * 1.1, x1 = x + Math.cos(b) * l, y1 = y + Math.sin(b) * l, w1 = w * (0.86 + r() * 0.1);
+          if (on(x, y) && on(x1, y1)) strip(m, [x, y], [x1, y1], w, w1, '#ffc95c', 0.16);
+          if (r() < 0.3 && n > 4) grow(x1, y1, b + (r() < 0.5 ? 1 : -1) * (0.6 + r() * 0.7), w1 * 0.62, Math.round(n * 0.45));
+          a = a * 0.7 + b * 0.3; x = x1; y = y1; w = w1;
+        }
+      };
+      for (let i = 0; i < Math.max(3, Math.round(free.length / 9)); i++) { const c = free[Math.floor(r() * free.length)]; grow(c.x + r(), c.y + r(), r() * TAU, 0.03 + r() * 0.016, 9 + Math.floor(r() * 7)); }
+    },
+  };
+  LF.boardModel = function (L, seed, look) {
+    const K = LF.LOOKS[look] || LF.LOOKS.slate, STONE = K.stone, ROAD = K.road;
     const m = new Model(), r = LF.rng(seed * 7919 + L.i * 104729 + 11), at = (x, y) => L.cells.get(x + ',' + y), has = (x, y) => !!at(x, y), cells = [...L.cells.values()], own = LF.LAYER_COLORS[L.i];
     const up = (x, y) => { const c = at(x, y); return !!c && c.kind === 'plat'; }, jig = (k) => (r() - 0.5) * k, mix = (h) => A.mix(h, LF.LAYER_TINTS[L.i], 0.045);
     const down = [0, 0, -9];
     // the floor under everything, seen only in the gaps between stones
-    for (const { x, y, kind } of cells) if (kind === 'plat' || kind === 'dep') { m.paint('#101217', 0, 0, 0.3); m.quad([x, y, -0.03], [x + 1, y, -0.03], [x + 1, y + 1, -0.03], [x, y + 1, -0.03], [x, y, -9]); }
+    for (const { x, y, kind } of cells) if (kind === 'plat' || kind === 'dep') { m.paint(K.floor, K.seam && K.seam * (0.35 + 0.65 * r()), K.seam ? 0.03 + 0.46 * r() : 0, 0.3); m.quad([x, y, -0.03], [x + 1, y, -0.03], [x + 1, y + 1, -0.03], [x, y + 1, -0.03], [x, y, -9]); }
     for (const c of cells) {
       const { x, y, kind } = c, cx = x + 0.5, cy = y + 0.5;
       if (kind === 'plat') {
@@ -408,29 +521,32 @@
           const i = Math.floor(r() * 4), p = q[i], a = q[(i + 3) % 4], b = q[(i + 1) % 4], t = 0.24 + r() * 0.14; q.splice(i, 1, [p[0] + (a[0] - p[0]) * t, p[1] + (a[1] - p[1]) * t], [p[0] + (b[0] - p[0]) * t, p[1] + (b[1] - p[1]) * t]);
         }
         m.prism(q, -0.04, h, 0.05, jig(0.03));
-        if (k > 0.9) { m.paint(mix('#2f333c'), 0, 0, 0.8); for (const [dx, dy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) m.at(() => { m.move(cx + dx * 0.32, cy + dy * 0.32, h - 0.01); m.prism(reg(6, 0.045), 0, 0.03, 0.012); }); } // bolted down
-        else if (k > 0.8) { m.paint(mix('#33373f'), 0, 0, 0.8); for (const d of [-0.12, 0, 0.12]) m.box(cx - 0.24, cy + d - 0.022, h, cx + 0.24, cy + d + 0.022, h + 0.012, 0.006); } // ribbed
+        if (k > 0.9) { m.paint(mix(K.bolt), 0, 0, 0.8); for (const [dx, dy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) m.at(() => { m.move(cx + dx * 0.32, cy + dy * 0.32, h - 0.01); m.prism(reg(6, 0.045), 0, 0.03, 0.012); }); } // bolted down
+        else if (k > 0.8) { m.paint(K.slot ? '#ff6a1c' : mix(K.rib), K.slot, 0, 0.8); for (const d of [-0.12, 0, 0.12]) m.box(cx - 0.24, cy + d - 0.022, h, cx + 0.24, cy + d + 0.022, h + (K.slot ? 0.016 : 0.012), 0.006); } // ribbed, or slots with the heat behind them
       } else if (kind === 'dep') {
-        m.paint(mix('#2b2e36'), 0, 0, 1); const o = [[x + 0.03, y + 0.03], [x + 0.97, y + 0.03], [x + 0.97, y + 0.97], [x + 0.03, y + 0.97]], q = offset(o, -0.1); m.collar(o, q, -0.03, 0.15, 0.03);
-        m.paint('#1a1c22', 0, 0, 1).quad([q[0][0], q[0][1], 0.02], [q[1][0], q[1][1], 0.02], [q[2][0], q[2][1], 0.02], [q[3][0], q[3][1], 0.02], [cx, cy, -9]);
-        for (let i = 0; i < 5; i++) m.at(() => { m.move(cx + jig(0.7), cy + jig(0.7), 0.0).turn(r() * 6); m.paint(mix(i % 2 ? '#31353f' : '#262931'), 0, 0, 1).prism(reg(5, 0.09 + r() * 0.08), 0, 0.05 + r() * 0.06, 0.02, 0.015); });
+        m.paint(mix(K.bed[0]), 0, 0, 1); const o = [[x + 0.03, y + 0.03], [x + 0.97, y + 0.03], [x + 0.97, y + 0.97], [x + 0.03, y + 0.97]], q = offset(o, -0.1); m.collar(o, q, -0.03, 0.15, 0.03);
+        m.paint(K.bed[1], 0, 0, 1).quad([q[0][0], q[0][1], 0.02], [q[1][0], q[1][1], 0.02], [q[2][0], q[2][1], 0.02], [q[3][0], q[3][1], 0.02], [cx, cy, -9]);
+        for (let i = 0; i < 5; i++) m.at(() => { m.move(cx + jig(0.7), cy + jig(0.7), 0.0).turn(r() * 6); m.paint(mix(K.bed[i % 2 ? 2 : 3]), 0, 0, 1).prism(reg(5, 0.09 + r() * 0.08), 0, 0.05 + r() * 0.06, 0.02, 0.015); });
       } else {
         // road: a slab with darker edges where the platforms stand over it
         const wall = [up(x, y - 1), up(x + 1, y), up(x, y + 1), up(x - 1, y)], cor = [up(x - 1, y - 1), up(x + 1, y - 1), up(x + 1, y + 1), up(x - 1, y + 1)];
         const ao = (u, v) => { const k = (d) => 1 - 0.62 * Math.exp(-d * 9); let s = 1; if (wall[0]) s *= k(v); if (wall[1]) s *= k(1 - u); if (wall[2]) s *= k(1 - v); if (wall[3]) s *= k(u); if (cor[0]) s *= k(Math.hypot(u, v) * 1.2); if (cor[1]) s *= k(Math.hypot(1 - u, v) * 1.2); if (cor[2]) s *= k(Math.hypot(1 - u, 1 - v) * 1.2); if (cor[3]) s *= k(Math.hypot(u, 1 - v) * 1.2); return Math.max(0.22, s); };
         m.paint(ROAD[L.i], 0, 1, 0.45);
-        const P = (u, v) => [x + u, y + v, 0], hole = kind === 'via' ? 0.405 : kind === 'spawn' ? 0.42 : 0;
+        const P = (u, v) => [x + u, y + v, 0], shaft = kind === 'via' || c.rise, hole = shaft ? 0.405 : kind === 'spawn' ? 0.42 : 0;
         if (hole) {
           const oct = reg(8, hole, TAU / 16), sq = oct.map(([a, b]) => { const k = 0.5 / Math.max(Math.abs(a), Math.abs(b)); return [a * k, b * k]; });
           for (let i = 0; i < 8; i++) { const j = (i + 1) % 8, a = oct[i], b = oct[j], p = sq[i], q = sq[j], AO = (s) => ao(s[0] + 0.5, s[1] + 0.5) * 0.9, cp = i % 2 ? null : [Math.sign(a[0] + b[0]) * 0.5, Math.sign(a[1] + b[1]) * 0.5]; m.quad([cx + a[0], cy + a[1], 0], [cx + b[0], cy + b[1], 0], [cx + q[0], cy + q[1], 0], [cx + p[0], cy + p[1], 0], down, [AO(a), AO(b), AO(q), AO(p)]); if (cp && Math.abs(p[0] - q[0]) > 0.01 && Math.abs(p[1] - q[1]) > 0.01) m.tri([cx + p[0], cy + p[1], 0], [cx + q[0], cy + q[1], 0], [cx + cp[0], cy + cp[1], 0], down, [AO(p), AO(q), AO(cp)]); }
-          const glow = kind === 'via' ? LF.LAYER_COLORS[L.i + 1] || '#ffffff' : '#ff4058', deep = kind === 'via' ? -1.5 : -0.34, steps = kind === 'via' ? 4 : 1;
-          for (let s = 0; s < steps; s++) { const z0 = (deep * s) / steps, z1 = (deep * (s + 1)) / steps, f = (s + 0.6) / steps; m.paint(A.mix('#14161c', glow, 0.25 + 0.5 * f), kind === 'via' ? 0.1 + 0.42 * f : 0.16, 0, 0); const rr = reg(8, hole * (1 + s * 0.02), TAU / 16); for (let i = 0; i < 8; i++) { const a = rr[i], b = rr[(i + 1) % 8]; m.quad([cx + a[0], cy + a[1], z0], [cx + b[0], cy + b[1], z0], [cx + b[0], cy + b[1], z1], [cx + a[0], cy + a[1], z1], [cx + a[0] * 9, cy + a[1] * 9, z0]); } }
+          const glow = shaft ? LF.LAYER_COLORS[L.i + 1] || '#ffffff' : '#ff4058', deep = shaft ? -1.5 : -0.34, steps = shaft ? 4 : 1;
+          for (let s = 0; s < steps; s++) { const z0 = (deep * s) / steps, z1 = (deep * (s + 1)) / steps, f = (s + 0.6) / steps; m.paint(A.mix('#14161c', glow, 0.25 + 0.5 * f), shaft ? 0.1 + 0.42 * f : 0.16, 0, 0); const rr = reg(8, hole * (1 + s * 0.02), TAU / 16); for (let i = 0; i < 8; i++) { const a = rr[i], b = rr[(i + 1) % 8]; m.quad([cx + a[0], cy + a[1], z0], [cx + b[0], cy + b[1], z0], [cx + b[0], cy + b[1], z1], [cx + a[0], cy + a[1], z1], [cx + a[0] * 9, cy + a[1] * 9, z0]); } }
           if (kind === 'spawn') { m.paint('#1c0a0f', 0.2, 0, 0); m.at(() => { m.move(cx, cy, 0); m.cap(reg(8, hole, TAU / 16), deep, 0, down); }); }
-          m.at(() => { m.move(cx, cy, 0); m.paint('#2a2e38', 0, 0, 0.5).collar(reg(8, hole + 0.075, TAU / 16), reg(8, hole, TAU / 16), -0.01, 0.045, 0.018); m.paint(glow, 0.62, 0, 0).collar(reg(8, hole + 0.03, TAU / 16), reg(8, hole + 0.004, TAU / 16), 0.03, 0.055); });
+          m.at(() => { m.move(cx, cy, 0); m.paint('#2a2e38', 0, 0, 0.5).collar(reg(8, hole + 0.075, TAU / 16), reg(8, hole, TAU / 16), -0.01, 0.045, 0.018); m.paint(glow, 0.62, 0, 0).collar(reg(8, hole + 0.03, TAU / 16), reg(8, hole + 0.004, TAU / 16), 0.03, 0.055); if (c.gate) m.ring(4, () => { m.paint('#4a5060', 0, 0.8, 0.8).prism([[0.47, 0.1], [0.6, 0.075], [0.6, -0.075], [0.47, -0.1]], -0.01, 0.075, 0.015); }, TAU / 8); });
         } else {
           const S = [0, 0.12, 0.35, 0.65, 0.88, 1]; for (let i = 0; i < 5; i++) for (let j = 0; j < 5; j++) { const a = [S[i], S[j]], b = [S[i + 1], S[j]], d = [S[i + 1], S[j + 1]], e = [S[i], S[j + 1]]; m.quad(P(...a), P(...b), P(...d), P(...e), down, [ao(...a), ao(...b), ao(...d), ao(...e)]); }
         }
-        if (kind === 'arrive') m.at(() => { m.move(cx, cy, 0); const col = LF.LAYER_COLORS[L.i - 1] || '#ffffff'; m.paint(col, 0.5, 0, 0); m.ring(8, () => { m.prism([[0.33, 0.085], [0.4, 0.1], [0.4, -0.1], [0.33, -0.085]], 0, 0.014); }); m.ring(4, () => m.prism([[0.14, 0], [0.25, 0.075], [0.25, -0.075]], 0, 0.014), TAU / 8); });
+        if (c.fork) m.at(() => { m.move(cx, cy, 0); m.paint('#2a2e38', 0, 0, 0.5).prism(reg(16, 0.43), -0.01, 0.01, 0.006); m.paint(own, 0.5, 0, 0).collar(reg(16, 0.415), reg(16, 0.385), 0.009, 0.018); });
+        // a lift: a pad with arrows that point up, in the colour of the layer it goes to
+        if (kind === 'lift') m.at(() => { m.move(cx, cy, 0); const col = LF.LAYER_COLORS[L.i - 1]; m.paint('#2a2e38', 0, 0, 0.6).prism(reg(8, 0.46, TAU / 16), -0.01, 0.05, 0.02); m.paint(col, 0.6, 0, 0).collar(reg(8, 0.4, TAU / 16), reg(8, 0.355, TAU / 16), 0.045, 0.066); m.paint('#171a21', 0, 0, 0.5).prism(reg(8, 0.33, TAU / 16), 0.045, 0.055); m.paint(col, 0.66, 0, 0); for (const v of [-0.17, 0, 0.17]) m.prism([[0, v - 0.09], [0.17, v + 0.05], [0.1, v + 0.05], [0, v - 0.03], [-0.1, v + 0.05], [-0.17, v + 0.05]], 0.054, 0.066); });
+        if (kind === 'arrive' && !c.rise) m.at(() => { m.move(cx, cy, 0); const col = LF.LAYER_COLORS[L.i - 1] || '#ffffff'; m.paint(col, 0.5, 0, 0); m.ring(8, () => { m.prism([[0.33, 0.085], [0.4, 0.1], [0.4, -0.1], [0.33, -0.085]], 0, 0.014); }); m.ring(4, () => m.prism([[0.14, 0], [0.25, 0.075], [0.25, -0.075]], 0, 0.014), TAU / 8); });
         if (kind === 'core') m.at(() => { m.move(cx, cy, 0); m.paint('#2b2440', 0, 0, 0.3).prism(reg(6, 0.47, TAU / 12), 0, 0.09, 0.03); m.paint('#a66bff', 0.62, 0, 0).collar(reg(6, 0.41, TAU / 12), reg(6, 0.375, TAU / 12), 0.085, 0.105); m.paint('#1b172b', 0, 0, 0.2).prism(reg(6, 0.3, 0), 0.09, 0.16, 0.03); m.paint('#57e6f5', 0.5, 0, 0).prism(reg(6, 0.14, 0), 0.16, 0.17); });
       }
     }
@@ -440,6 +556,7 @@
       const near = p.segs.some((s) => Math.abs(d - s.s) < 0.3 && s.s > 0); if (near) continue; // none on the corners
       m.at(() => { m.move(x, y, 0.004).turn(a); m.paint(own, 0.55, 0.03 + 0.46 * ((d / 8) % 1), 0); const w = 0.075, t = 0.04; for (const s of [1, -1]) m.quad([w * 0.55, 0, 0], [w * 0.55 - t, 0, 0], [-w * 0.55 - t, s * w, 0], [-w * 0.55, s * w, 0], [0, 0, -9]); });
     }
+    if (INLAY[K.inlay]) INLAY[K.inlay](m, LF.rng(seed * 331 + L.i * 77 + 5), cells, up);
     // round the outside: a dark ledge, a thin line of the layer's light, a wall, and rough rock hanging below
     const lp = loops(cells, has);
     for (const P of lp) {
@@ -447,16 +564,16 @@
       const V = (p, z) => [p[0], p[1], z];
       for (let i = 0; i < n; i++) {
         const j = (i + 1) % n, a = P[i], b = P[j], nx = b[1] - a[1], ny = a[0] - b[0], l = Math.hypot(nx, ny) || 1, inn = [(a[0] + b[0]) / 2 - (nx / l) * 3, (a[1] + b[1]) / 2 - (ny / l) * 3, -0.2], under = [a[0], a[1], -9];
-        m.paint(mix('#23262e'), 0, 0, 0.6); m.quad(V(a, -0.03), V(b, -0.03), V(o1[j], -0.03), V(o1[i], -0.03), under);
+        m.paint(mix(K.ledge), 0, 0, 0.6); m.quad(V(a, -0.03), V(b, -0.03), V(o1[j], -0.03), V(o1[i], -0.03), under);
         m.quad(V(a, -0.03), V(b, -0.03), V(b, PLAT - 0.06), V(a, PLAT - 0.06), inn);
         m.paint(own, 0.62, 0, 0); m.quad(V(o1[i], -0.02), V(o1[j], -0.02), V(o2[j], -0.02), V(o2[i], -0.02), under); m.quad(V(o2[i], -0.02), V(o2[j], -0.02), V(o2[j], -0.06), V(o2[i], -0.06), inn);
-        m.paint(mix('#2c3039'), 0, 0, 0.8); m.quad(V(o3[i], -0.06), V(o3[j], -0.06), V(o3[j], -0.3), V(o3[i], -0.3), inn, [1, 1, 0.75, 0.75]); m.quad(V(o2[i], -0.06), V(o2[j], -0.06), V(o3[j], -0.06), V(o3[i], -0.06), under);
-        m.paint(mix('#23262e'), 0, 0, 1); m.quad(V(o3[i], -0.3), V(o3[j], -0.3), V(o4[j], -0.58), V(o4[i], -0.58), inn, [0.75, 0.75, 0.45, 0.45]);
+        m.paint(mix(K.wall), 0, 0, 0.8); m.quad(V(o3[i], -0.06), V(o3[j], -0.06), V(o3[j], -0.3), V(o3[i], -0.3), inn, [1, 1, 0.75, 0.75]); m.quad(V(o2[i], -0.06), V(o2[j], -0.06), V(o3[j], -0.06), V(o3[i], -0.06), under);
+        m.paint(mix(K.ledge), 0, 0, 1); m.quad(V(o3[i], -0.3), V(o3[j], -0.3), V(o4[j], -0.58), V(o4[i], -0.58), inn, [0.75, 0.75, 0.45, 0.45]);
         // hanging rock with a few crystals in it
         const ux = (b[0] - a[0]) / l, uy = (b[1] - a[1]) / l;
         for (let t = 0.25; t < l; t += 0.38 + r() * 0.3) {
           const w = 0.12 + r() * 0.16, h = 0.18 + r() * r() * 0.75, bx = a[0] + ux * t - (nx / l) * (0.06 + r() * 0.12), by = a[1] + uy * t - (ny / l) * (0.06 + r() * 0.12);
-          m.at(() => { m.move(bx, by, -0.42).turn(r() * 6).size(1, 1, -1); m.fade = (x, y, z) => Math.max(0.3, 0.8 + (z + 0.4) * 0.6); m.paint(mix(r() < 0.5 ? '#2a2d36' : '#33373f'), 0, 0, 1).gem(5, [[w, 0], [w * 0.75, h * 0.45], [0.004, h]], 0, true); m.fade = null; });
+          m.at(() => { m.move(bx, by, -0.42).turn(r() * 6).size(1, 1, -1); m.fade = (x, y, z) => Math.max(0.3, 0.8 + (z + 0.4) * 0.6); m.paint(mix(K.rock[r() < 0.5 ? 0 : 1]), 0, 0, 1).gem(5, [[w, 0], [w * 0.75, h * 0.45], [0.004, h]], 0, true); m.fade = null; });
           if (r() < 0.16) m.at(() => { m.move(a[0] + ux * t + (nx / l) * 0.03, a[1] + uy * t + (ny / l) * 0.03, -0.2).turn(Math.atan2(ny, nx)).lean(1.1 + r() * 0.5); m.paint(own, 0.36, 0, 0).crystal(5, 0.035 + r() * 0.03, 0.16 + r() * 0.16, 0.5); });
         }
       }

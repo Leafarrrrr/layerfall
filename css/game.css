@@ -92,21 +92,24 @@ svg.ic { display: block; flex: none; }
 
 /* level select: the way down */
 .levels { background: linear-gradient(180deg, #232732, #12151b 60%); padding: calc(10px + var(--st)) calc(14px + var(--sr)) calc(24px + var(--sb)) calc(14px + var(--sl)); }
-.bar { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
-.bar h2 { margin: 0; font: 700 29px var(--num); }
-.bar .sp { flex: 1; }
-.stage-h { position: relative; margin: 20px 0 16px; display: flex; align-items: center; gap: 11px; }
+.bar { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; } .bar .ib { flex: none; }
+.bar h2 { margin: 0; font: 700 29px var(--num); white-space: nowrap; }
+.bar .sp { flex: 1; margin: 0 -6px; }
+.stage-h { position: relative; margin: 26px 0 15px; display: flex; align-items: center; gap: 12px; }
 .stage-h b { position: relative; isolation: isolate; min-width: 48px; padding: 3px 14px 2px; text-align: center; font: 700 26px/1.1 var(--num); color: #10131a; }
 .stage-h b::before { content: ''; position: absolute; inset: 0; z-index: -1; clip-path: polygon(9px 0, 100% 0, calc(100% - 9px) 100%, 0 100%); background: linear-gradient(112deg, rgba(255, 255, 255, .5) 0 24%, transparent 24.5%), linear-gradient(292deg, rgba(0, 0, 0, .22) 0 26%, transparent 26.5%), var(--c); }
-.stage-h span { font: 700 20px var(--num); } .stage-h small { font: 400 14px var(--ui); color: var(--ink3); }
-.stage-h::after { content: ''; flex: 1; height: 3px; background: linear-gradient(90deg, var(--c), transparent); opacity: .55; }
+.stage-h span { flex: 1; min-width: 0; font: 700 22px/1.1 var(--num); } .stage-h small { display: block; font: 400 14px/1.25 var(--ui); color: var(--ink2); margin-top: 2px; }
+.stage-h::after { content: ''; position: absolute; left: 0; right: 0; bottom: -8px; height: 3px; background: linear-gradient(90deg, var(--c), transparent); opacity: .6; }
+/* who is new in this stage; until you get there, only their shapes */
+.meet { flex: none; display: flex; align-items: flex-end; margin: -10px 0 -6px; } .meet .pi { width: 46px; height: 46px; margin-left: -4px; filter: drop-shadow(0 4px 3px rgba(0, 0, 0, .5)); } .meet .pi:last-child { width: 58px; height: 58px; } .meet.dark .pi { filter: brightness(0) invert(.32) drop-shadow(0 0 1px var(--c)); }
+.tally { display: flex; align-items: center; gap: 5px; font: 700 20px var(--num); white-space: nowrap; } .tally .pi { width: 24px; height: 24px; } .tally small { font: 400 14px var(--ui); color: var(--ink3); }
 .lgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 13px; }
 .lv { position: relative; display: grid; grid-template-columns: 62px 1fr 128px; align-items: center; gap: 12px; min-height: 98px; padding: 0; text-align: left; --k: 14px; transition: transform .09s; }
 .lv:active { transform: translateY(2px) scale(.992); }
 .lv .id { position: relative; isolation: isolate; align-self: stretch; margin: 2px 0 2px 2px; display: grid; place-items: center; padding-right: 6px; font: 700 27px var(--num); color: #10131a; }
 .lv .id::before { content: ''; position: absolute; inset: 0; z-index: -1; clip-path: polygon(13px 0, 100% 0, calc(100% - 12px) 100%, 0 100%, 0 13px); background: linear-gradient(112deg, rgba(255, 255, 255, .45) 0 30%, transparent 30.5%), linear-gradient(292deg, rgba(0, 0, 0, .24) 0 34%, transparent 34.5%), var(--c); }
 .lv b { display: block; font: 700 20px var(--num); }
-.lv small { display: block; font: 400 14px var(--ui); color: var(--ink3); margin-top: 1px; }
+.lv small { display: block; font: 400 14px var(--ui); color: var(--ink3); margin-top: 3px; }
 .lv small em { font-style: normal; color: var(--gold); }
 .lv .stars { display: flex; gap: 2px; margin-top: 5px; min-height: 21px; align-items: center; font: 700 15px var(--num); color: var(--ink2); }
 .stars .pi { width: 22px; height: 22px; } .stars .off, .bigstars .off { filter: grayscale(1) brightness(.34) contrast(1.1); }
@@ -116,8 +119,8 @@ svg.ic { display: block; flex: none; }
 .lv.upnext { --rim: var(--gold); --e: 3px; min-height: 112px; }
 .lv .go { display: inline-block; position: relative; isolation: isolate; margin-top: 7px; padding: 3px 15px 2px; font: 700 15px var(--num); color: #1c1300; }
 .lv .go::before { content: ''; position: absolute; inset: 0; z-index: -1; clip-path: polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%); background: var(--gold); }
-.pips { display: inline-flex; gap: 3px; vertical-align: middle; margin-left: 7px; }
-.pips i { width: 14px; height: 6px; transform: skewX(-18deg); background: var(--c); }
+.pips { display: inline-grid; gap: 2px; vertical-align: middle; margin: -5px 9px -3px 3px; } /* the level's layers, stacked the way they are in the game */
+.pips i { width: 19px; height: 4px; transform: skewX(-32deg); background: var(--c); }
 
 /* ---------- HUD ---------- */
 .hud { position: absolute; inset: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto 1fr auto; grid-template-areas: "top" "layers" "bar" "stage" "tray"; padding: var(--st) var(--sr) var(--sb) var(--sl); pointer-events: none; }
@@ -141,7 +144,11 @@ svg.ic { display: block; flex: none; }
 .wavebox { flex-direction: column; align-items: stretch; gap: 2px; min-width: 74px; }
 .wavebox div:first-child { display: flex; align-items: baseline; gap: 5px; justify-content: flex-end; } .wavebox small { font: 600 13px var(--num); color: var(--ink3); }
 .wbar { height: 6px; background: rgba(0, 0, 0, .5); transform: skewX(-24deg); margin-right: 2px; box-shadow: 0 0 0 1px rgba(255, 255, 255, .1); }
-.wbar i { display: block; height: 100%; background: var(--gold); width: 0; }
+.wbar { position: relative; } .wbar i { display: block; height: 100%; background: var(--gold); width: 0; }
+/* a boss with a name: its health. Eigen's has marks where it jumps, Firmwall's shell lies over its health */
+.wavebox.boss small { color: var(--c); filter: brightness(1.25); } .wavebox.boss .wbar { height: 9px; } .wavebox.boss .wbar i { background: linear-gradient(180deg, rgba(255, 255, 255, .4) 0 42%, transparent 42%), var(--c); }
+.wbar .sh { display: none !important; } .wavebox.boss .wbar .sh { display: block !important; position: absolute; left: 0; top: 0; height: 100%; background: linear-gradient(180deg, #fff 0 42%, #a9e2ff 42%); } .wavebox[data-b=firmwall] #hWbar { background: linear-gradient(180deg, rgba(255, 255, 255, .4) 0 42%, transparent 42%), #ff3b52; }
+.wavebox[data-b=eigen] .wbar::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent 24%, #07090d 24% 26%, transparent 26% 49%, #07090d 49% 51%, transparent 51% 74%, #07090d 74% 76%, transparent 76%); }
 .pill { position: relative; pointer-events: auto; min-width: 54px; height: 40px; padding: 0 10px; font: 700 18px var(--num); display: flex; align-items: center; justify-content: center; gap: 5px; --k: 9px; }
 .pill:active, .lt:active { transform: scale(.95); }
 .pill .sp2 { display: flex; } .pill .sp2 i { width: 8px; height: 13px; margin-left: -1px; background: #596377; clip-path: polygon(0 0, 45% 0, 100% 50%, 45% 100%, 0 100%, 55% 50%); } .pill .sp2 i.on { background: var(--gold); }
@@ -204,6 +211,14 @@ svg.ic { display: block; flex: none; }
 .hint button { flex: none; width: 40px; height: 40px; display: grid; place-items: center; color: var(--ink2); }
 .hint.foe { --rim: var(--c); } .hint.foe b { color: var(--cl); }
 .hint .pi { flex: none; width: 54px; height: 54px; margin: -8px 0 -8px -6px; }
+/* a boss with a name comes on */
+.bosscard { position: absolute; left: 0; right: 0; top: 27%; height: 118px; display: flex; align-items: center; justify-content: center; gap: 4px; pointer-events: none; overflow: hidden; animation: bossin 3.4s cubic-bezier(.2, .9, .3, 1) both; }
+.bosscard .bk { position: absolute; inset: 9px -20px; background: linear-gradient(112deg, rgba(255, 255, 255, .3) 0 22%, transparent 22.2%), linear-gradient(292deg, rgba(0, 0, 0, .4) 0 30%, transparent 30.2%), linear-gradient(90deg, var(--cd), var(--c) 46%, var(--cd)); transform: skewY(-2.2deg); box-shadow: 0 0 0 2px rgba(255, 255, 255, .8), 0 12px 40px rgba(0, 0, 0, .6); animation: bossbk 3.4s cubic-bezier(.2, .9, .3, 1) both; }
+.bosscard .pi { position: relative; width: 132px; height: 132px; margin: -10px 0; filter: drop-shadow(0 8px 6px rgba(0, 0, 0, .55)); animation: bosspic 3.4s cubic-bezier(.2, .9, .3, 1) both; }
+.bosscard .nm { position: relative; animation: bossnm 3.4s cubic-bezier(.2, .9, .3, 1) both; } .bosscard b { display: block; font: 700 46px/.95 var(--num); letter-spacing: -.01em; color: #fff; text-shadow: 0 3px 0 rgba(0, 0, 0, .35); } .bosscard span { display: block; margin-top: 4px; font: 600 16px/1.2 var(--ui); color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, .6); }
+@keyframes bossin { 0% { opacity: 0; } 5%, 90% { opacity: 1; } 100% { opacity: 0; } } @keyframes bossbk { 0% { transform: translateX(-100%) skewY(-2.2deg); } 13%, 88% { transform: skewY(-2.2deg); } 100% { transform: translateX(100%) skewY(-2.2deg); } }
+@keyframes bosspic { 0%, 6% { transform: translateX(-160px) scale(.6) rotate(-14deg); opacity: 0; } 20% { transform: scale(1.12) rotate(3deg); opacity: 1; } 27%, 88% { transform: none; opacity: 1; } 100% { transform: translateX(120px); opacity: 0; } }
+@keyframes bossnm { 0%, 9% { transform: translateX(140px); opacity: 0; } 24%, 88% { transform: none; opacity: 1; } 100% { transform: translateX(90px); opacity: 0; } }
 .aimbar { position: absolute; left: 50%; top: calc(var(--st) + 106px); transform: translateX(-50%); display: flex; gap: 12px; align-items: center; padding: 6px 7px 6px 16px; color: #fff; font: 600 16px var(--ui); pointer-events: auto; white-space: nowrap; --rim: #ff8a3d; }
 .aimbar .btn { min-height: 36px; margin-bottom: 3px; padding: 0 18px; font-size: 15px; --s: 9px; } .aimbar .btn::after { inset: 3px 0 -3px; }
 /* messages keep clear of the button that puts the camera back. --from, --to: what is taken on either side of the board */

@@ -35,7 +35,7 @@
   const tag = (li) => `<span class="chip" style="--c:${LF.LAYER_COLORS[li]}" aria-label="Layer ${li + 1}"><i>Layer </i>${li + 1}</span>`;
   /* one layer, as a little slab of stone */
   const slab = (h) => `<svg viewBox="0 0 36 28" width="36" height="28" aria-hidden="true"><path d="M18 1 35 9.5 18 18 1 9.5z" fill="${h}"/><path d="M1 9.5 18 18v7.5L1 17z" fill="${A.shade(h, -0.36)}"/><path d="M35 9.5 18 18v7.5L35 17z" fill="${A.shade(h, -0.6)}"/></svg>`;
-  const stack = (z) => `<svg viewBox="0 0 30 30" width="${z}" height="${z}" aria-hidden="true">${[2, 1, 0].map((n) => { const h = LF.LAYER_COLORS[n], y = 1 + n * 7.6; return `<g><path d="M15 ${y}l14 6-14 6-14-6z" fill="${h}"/><path d="M1 ${y + 6}l14 6v2.6l-14-6z" fill="${A.shade(h, -0.4)}"/><path d="M29 ${y + 6}l-14 6v2.6l14-6z" fill="${A.shade(h, -0.6)}"/></g>`; }).join('')}</svg>`;
+  const stack = (z, n4) => `<svg viewBox="0 0 30 ${n4 ? 38 : 30}" width="${z}" height="${n4 ? Math.round(z * 1.26) : z}" aria-hidden="true">${(n4 ? [3, 2, 1, 0] : [2, 1, 0]).map((n) => { const h = LF.LAYER_COLORS[n], y = 1 + n * 7.6; return `<g><path d="M15 ${y}l14 6-14 6-14-6z" fill="${h}"/><path d="M1 ${y + 6}l14 6v2.6l-14-6z" fill="${A.shade(h, -0.4)}"/><path d="M29 ${y + 6}l-14 6v2.6l14-6z" fill="${A.shade(h, -0.6)}"/></g>`; }).join('')}</svg>`;
   LF.svg = svg; LF.fmt = fmt; LF.resIcon = resIcon; LF.pic = pic; LF.tone = tone; LF.facets = facets;
 
   LF.glyphIcon = function (cv, glyph, size, color, bg) {
@@ -166,7 +166,7 @@
     requestAnimationFrame(() => UI.layout());
   };
   function startDemo() {
-    const map = LF.mapById('E'), meta = LF.emptyMeta();
+    const next = LF.CAMPAIGN.find((m) => !LF.cleared(m.id)), map = next && next.stage > 2 ? next : LF.mapById('E'), meta = LF.emptyMeta(); // behind the menu: the level you're up to, once the stone changes
     meta.lives = 100000;
     const g = new LF.Game(map, meta), r = LF.rng(11);
     const kinds = ['pulse', 'frost', 'mortar', 'sniper', 'arc', 'flak', 'drill', 'anchor'];
@@ -192,18 +192,19 @@
   };
 
   UI.showLevels = function () {
-    const stageInfo = { 1: ['Ingress', '#f2dfb4', 'One and two layers'], 2: ['Cache', '#3ed3e2', 'Three layers'] };
-    const nextId = (LF.CAMPAIGN.find((m) => !LF.cleared(m.id)) || {}).id, head = (st, nm, sub, col) => `<div class="stage-h" style="${tone(col)}"><b>${st}</b><span>${nm}</span><small>${sub}</small></div><div class="lgrid">`;
-    let html = `<div class="screen levels"><div class="bar"><button class="ib" data-a="menu" aria-label="Back">${svg('back')}</button><h2>The Descent</h2><span class="sp"></span><button class="ib" data-a="research" aria-label="Research">${pic('r_amethyst', '', 28)}</button></div>`;
-    for (const st of [1, 2]) {
-      const [nm, col, sub] = stageInfo[st];
-      html += head(st, nm, sub, col);
-      for (const m of LF.CAMPAIGN.filter((q) => q.stage === st)) {
+    const nextId = (LF.CAMPAIGN.find((m) => !LF.cleared(m.id)) || {}).id, got = LF.CAMPAIGN.reduce((a, m) => a + ((Save.data.levels[m.id] || {}).stars || 0), 0);
+    // meet: who is new here. Until you get there you only see their shapes
+    const head = (st, nm, sub, col, meet, dark) => `<div class="stage-h" style="${tone(col)}"><b>${st}</b><span>${nm}<small>${sub}</small></span>${meet && meet.length ? `<div class="meet${dark ? ' dark' : ''}" role="img" aria-label="${dark ? 'New enemies' : 'New here: ' + meet.map((e) => LF.ENEMIES[e].name).join(', ')}">${meet.map((e) => pic('e_' + e)).join('')}</div>` : ''}</div><div class="lgrid">`;
+    let html = `<div class="screen levels"><div class="bar"><button class="ib" data-a="menu" aria-label="Back">${svg('back')}</button><h2>The Descent</h2><span class="sp"></span><span class="tally" role="img" aria-label="${got} of ${LF.CAMPAIGN.length * 3} stars">${pic('star')}${got}<small>of ${LF.CAMPAIGN.length * 3}</small></span><button class="ib" data-a="research" aria-label="Research">${pic('r_amethyst', '', 28)}</button></div>`;
+    for (const { n: st, name: nm, color: col, about: sub, meet } of LF.STAGES) {
+      const all = LF.CAMPAIGN.filter((q) => q.stage === st);
+      html += head(st, nm, sub, col, meet, !LF.levelUnlocked(all[0]));
+      for (const m of all) {
         const open = LF.levelUnlocked(m), rec = Save.data.levels[m.id], stars = (rec && rec.stars) || 0, run = LF.savedRun(m.id), next = m.id === nextId;
         const pips = `<span class="pips">${m.layers.map((_, i) => `<i style="--c:${LF.LAYER_COLORS[i]}"></i>`).join('')}</span>`;
-        const about = run ? `<em>Continue from wave ${LF.runWave(run)}</em>` : `${m.waves} waves${m.boss ? ', boss' : ''}`;
+        const about = run ? `<em>Continue from wave ${LF.runWave(run)}</em>` : `${pips}${m.waves} waves${m.boss ? ', boss' : ''}`;
         html += `<button class="lv${open ? '' : ' locked'}${next ? ' upnext' : ''}" data-a="play" data-id="${m.id}" style="${tone(col)}" ${open ? '' : 'aria-disabled="true"'}>
-          <span class="id">${m.id}</span><span><b>${esc(m.name)}${pips}</b><small>${about}</small>${next ? '<span class="go">Play</span>' : open ? `<span class="stars" role="img" aria-label="${stars} of 3 stars">${[0, 1, 2].map((i) => pic('star', i < stars ? '' : 'off')).join('')}</span>` : ''}</span>
+          <span class="id">${m.id}</span><span><b>${esc(m.name)}</b><small>${about}</small>${next ? '<span class="go">Play</span>' : open ? `<span class="stars" role="img" aria-label="${stars} of 3 stars">${[0, 1, 2].map((i) => pic('star', i < stars ? '' : 'off')).join('')}</span>` : ''}</span>
           ${pic('m_' + m.id, 'art')}${open ? '' : `<span class="lock">${svg('lock', '#c6cedb', 28)}</span>`}</button>`;
       }
       html += '</div>';
@@ -213,7 +214,7 @@
       <button class="lv${eo ? '' : ' locked'}" data-a="play" data-id="E" style="${tone('#ff7aa8')}"><span class="id">${svg('infinity', 'currentColor', 32)}</span><span><b>${E.name}</b><small>${er ? `<em>Continue from wave ${LF.runWave(er)}</em>` : `A boss every 10 waves`}</small>${eo ? `<span class="stars best">Best ${Save.data.endlessBest}</span>` : ''}</span>${pic('m_E', 'art')}${eo ? '' : `<span class="lock">${svg('lock', '#c6cedb', 28)}</span>`}</button></div></div>`;
     setScreen('levels', html);
     R.setGame(null);
-    const up = $('.lv.upnext'); if (up) up.scrollIntoView({ block: 'nearest' });
+    const up = $('.lv.upnext'); if (up) up.scrollIntoView({ block: 'center' });
   };
   /* A level you left part-way: carry on, or start it again? */
   function askRun(m, run) {
@@ -239,6 +240,7 @@
     buildLayerBar(); buildAbilities();
     UI.layout();
     updateHud();
+    if (map.rule) hint('rule_' + map.rule, LF.RULES[map.rule], 14000, 'x_' + map.rule);
     if (map.id === '1.1') hint('build', 'Tap a tile next to the road to build a tower.');
     else if (g.nL > 1) hint('layers', `This level has ${g.nL} layers. Anything that gets past you here falls down the shaft to the next one.`, 14000);
     if (map.id !== '1.1') viewHint();
@@ -251,7 +253,7 @@
         <div class="stat" id="sLives" aria-label="Lives">${pic('heart')}<span id="hLives"></span></div>
         <div class="stat" id="sCoins" aria-label="Coins">${pic('coin')}<span id="hCoins"></span></div>
         <div class="sp"></div>
-        <div class="stat wavebox" aria-label="Wave"><div><small>Wave</small><span id="hWave"></span></div><div class="wbar"><i id="hWbar"></i></div></div>
+        <div class="stat wavebox" aria-label="Wave"><div><small id="hWhat">Wave</small><span id="hWave"></span></div><div class="wbar"><i id="hWbar"></i><i class="sh" id="hShell"></i></div></div>
         <button class="pill" data-a="speed" id="bSpeed" aria-label="Game speed"><b></b><span class="sp2"><i></i><i></i><i></i></span></button>
       </div>
       <div class="layerbar" id="layerBar"></div>
@@ -277,9 +279,10 @@
   function buildLayerBar() {
     const g = S.game, bar = $('#layerBar');
     if (g.nL < 2) { bar.style.display = 'none'; return; }
+    bar.classList.toggle('four', g.nL > 3);
     const names = LF.layerNames(g.nL);
     bar.innerHTML = g.layers.map((L, i) => `<button class="lt" data-a="layer" data-l="${i}" style="${tone(L.color)}" aria-label="Layer ${i + 1} ${names[i]}"><span class="nb">${slab(L.color)}<u>${i + 1}</u></span><span class="nm">${names[i]}</span><span class="cnt" id="lc${i}">0</span></button>`).join('') +
-      `<button class="lt fan" data-a="fan" id="bFan" aria-label="Fan out the stack">${stack(29)}<span>Fan</span></button>`;
+      `<button class="lt fan" data-a="fan" id="bFan" aria-label="Fan out the stack">${g.nL > 3 ? stack(27, 4) : stack(29)}<span>Fan</span></button>`;
   }
   function buildAbilities() {
     const g = S.game, box = $('#abils');
@@ -299,8 +302,12 @@
     if (S.was && S.was.g === g) { if (g.lives < S.was.lives) kick($('#sLives'), 'hit'); if (g.coins > S.was.coins + 0.5) kick($('#sCoins'), 'gain'); }
     S.was = { g, lives: g.lives, coins: g.coins };
     set('hLives', g.lives); set('hCoins', fmt(g.coins));
-    set('hWave', g.endless ? `${g.wave}` : `${g.wave}/${g.totalWaves}`);
-    const wb = $('#hWbar'); if (wb) wb.style.width = (g.endless ? (g.wave % 10) * 10 : (g.wave / g.totalWaves) * 100) + '%'; // how far through the level; in Endless, how close the next boss is
+    // while a boss with a name is here, its health takes the place of the wave
+    const B = g.named(), box = $('.wavebox'), was = box.dataset.b || '';
+    if (was !== (B ? B.type : '')) { box.dataset.b = B ? B.type : ''; box.classList.toggle('boss', !!B); if (B) box.style.setProperty('--c', LF.ENEMIES[B.type].color); box.setAttribute('aria-label', B ? LF.ENEMIES[B.type].name + ', health' : 'Wave'); set('hWhat', B ? LF.ENEMIES[B.type].name : 'Wave'); }
+    set('hWave', B ? Math.ceil((B.hp / B.maxHp) * 100) + '%' : g.endless ? `${g.wave}` : `${g.wave}/${g.totalWaves}`);
+    if (B) { $('#hWbar').style.width = (B.hp / B.maxHp) * 100 + '%'; $('#hShell').style.width = (B.shell ? (B.shell / B.shellMax) * 100 : 0) + '%'; }
+    const wb = $('#hWbar'); if (wb && !B) wb.style.width = (g.endless ? (g.wave % 10) * 10 : (g.wave / g.totalWaves) * 100) + '%'; // how far through the level; in Endless, how close the next boss is
     const sp = $('#bSpeed'); if (sp) { setText(sp.firstElementChild, 'x' + S.speed); sp.querySelectorAll('i').forEach((q, i) => q.classList.toggle('on', S.speed >= [1, 2, 4][i])); }
     if (g.nL > 1) {
       for (let i = 0; i < g.nL; i++) {
@@ -362,9 +369,11 @@
     const c = g.cell(p.layer, p.x, p.y);
     if (usable(c)) { openBuild(p.layer, p.x, p.y, c); return; }
     closeSheet();
-    if (c && c.kind === 'via') toast(`Shaft: anything that gets here drops to layer ${p.layer + 2}`, null, 2200);
+    if (c && c.kind === 'via') toast(c.gate ? `This shaft opens and shuts. It leads to layer ${p.layer + 2}` : `Shaft: anything that gets here drops to layer ${p.layer + 2}`, null, 2200);
+    else if (c && c.kind === 'lift') toast(`Lift: it takes enemies back up to layer ${p.layer}`, null, 2200);
+    else if (c && c.fork) toast('The road splits here. They go where the arrow points', null, 2200);
     else if (c && c.kind === 'core') toast('The core. Each enemy that reaches it costs lives.', null, 2200);
-    else if (c && c.kind === 'arrive') toast(`Enemies from layer ${p.layer} land here`, null, 1800);
+    else if (c && c.kind === 'arrive') toast(c.rise ? `Enemies come back up from layer ${p.layer + 2} here` : `Enemies from layer ${p.layer} land here`, null, 1800);
   }
   function aimTap(sx, sy) {
     const g = S.game, name = S.aim, p = R.pick(sx, sy);
@@ -566,9 +575,10 @@
     el.classList.toggle('hidden', !h);
     if (!h || el.dataset.k === h.key) return;
     el.dataset.k = h.key;
+    const foe = h.icon && LF.ENEMIES[h.icon.slice(2)]; // icon: e_ and an enemy, or x_ and a rule
     el.classList.toggle('foe', !!h.icon);
-    el.style.cssText = h.icon ? tone(LF.ENEMIES[h.icon].color) : '';
-    el.innerHTML = `${h.icon ? pic('e_' + h.icon) : ''}<span>${h.html}</span><button data-a="hintx" aria-label="Close">${svg('close', 'currentColor', 14)}</button>`;
+    el.style.cssText = h.icon ? tone(foe ? foe.color : LF.stageOf(S.game.map).color) : '';
+    el.innerHTML = `${h.icon === 'x_four' ? stack(46, 4) : h.icon ? pic(h.icon) : ''}<span>${h.html}</span><button data-a="hintx" aria-label="Close">${svg('close', 'currentColor', 14)}</button>`;
     if (h.ms) h.timer = setTimeout(() => doneHint(h.key), h.ms);
   }
   function doneHint(key) {
@@ -588,9 +598,9 @@
       if (v.e === 'wave') {
         LF.keepRun(g);
         if (v.w === 1) { doneHint('start'); doneHint('build'); }
-        if (v.boss) toast('Boss wave', null, 1800);
+        if (v.boss) { if (LF.ENEMIES[v.type].named) bossCard(v.type); else toast('Boss wave', null, 1800); }
         for (const q of new Set(g.spawnQ.filter((s) => s.wave === v.w).map((s) => s.type))) {
-          if (q !== 'regular') hint('foe_' + q, `<b>${LF.ENEMIES[q].name}.</b> ${LF.ENEMY_TIPS[q]}`, 8000, q);
+          if (q !== 'regular') hint('foe_' + q, `<b>${LF.ENEMIES[q].name}.</b> ${LF.ENEMY_TIPS[q]}`, LF.ENEMIES[q].named ? 12000 : 8000, 'e_' + q);
         }
       } else if (v.e === 'fall' && v.why === 'via' && g.nL > 1) {
         if (R.view.hand === v.layer && R.view.target < 0.5) hint('fell', `An enemy fell to layer ${v.to + 1}. Tap <b>${v.to + 1}</b> to go there, or <b>Fan</b> to see every layer.`, 14000);
@@ -607,6 +617,13 @@
       }
     }
   };
+  /* a boss with a name walks on: its picture and its name slide across the board, and leave by themselves */
+  function bossCard(type) {
+    const D = LF.ENEMIES[type], old = $('.bosscard'), el = document.createElement('div'); if (old) old.remove();
+    el.className = 'bosscard'; el.setAttribute('role', 'status'); el.style.cssText = tone(D.color);
+    el.innerHTML = `<div class="bk"></div>${pic('e_' + type)}<div class="nm"><b>${D.name}</b><span>${D.named}</span></div>`;
+    $('#hud').appendChild(el); setTimeout(() => el.remove(), 3400);
+  }
   UI.tick = function (dt) {
     S.hudT -= dt;
     if (S.hudT <= 0) { S.hudT = 0.1; updateHud(); }
@@ -633,8 +650,10 @@
       <p class="note">Leaving is safe. You keep your crystals and can carry on from this exact moment.</p>`);
   }
   function settle(g) {
-    const E = LF.mapById('E'), was = { bands: LF.BANDS.map((_, i) => LF.bandOpen(i + 1)), endless: LF.levelUnlocked(E) };
+    const E = LF.mapById('E'), first = LF.STAGES.map((st) => LF.CAMPAIGN.find((m) => m.stage === st.n)), was = { bands: LF.BANDS.map((_, i) => LF.bandOpen(i + 1)), endless: LF.levelUnlocked(E), stages: first.map(LF.levelUnlocked), all: LF.CAMPAIGN.every((m) => LF.cleared(m.id)) };
     const res = LF.bankRun(g, true), news = [];
+    first.forEach((m, i) => { const st = LF.STAGES[i]; if (!was.stages[i] && LF.levelUnlocked(m)) news.push(['layers', st.color, `Stage ${st.n}, ${st.name}, is open: ${st.about.toLowerCase()}.`]); });
+    if (!was.all && LF.CAMPAIGN.every((m) => LF.cleared(m.id))) news.push(['layers', '#ffc94a', 'You have cleared every level.']);
     if (!was.endless && LF.levelUnlocked(E)) news.push(['infinity', '#b67dff', 'Endless is open.']);
     LF.BANDS.forEach((B, i) => { if (!was.bands[i] && LF.bandOpen(i + 1)) news.push(['roots', '#ffc94a', `Research band ${i + 1}, ${B.name}, is open.`]); });
     return { res, news };
@@ -678,7 +697,7 @@
       <div>${stack(42)}<span>Press <b>Fan</b> to see every layer, and tap one to go there. ${keys ? 'Scroll' : 'Pinch'} to <b>zoom</b>, drag to <b>move</b>.</span></div>
       <div>${pic('t_miner')}<span>Build <b>Miners</b> on crystals. Crystals pay for <b>research</b> between levels.</span></div>
       <div>${svg('bolt', '#46dcff', 38)}<span><b>Abilities</b> use energy, which refills over time.</span></div>
-      </div>${keys ? '<p class="note">Keys: Space for the next wave, Tab to fan, 1 to 3 for layers, F for speed, P to pause, Q W E R for abilities, + and - to zoom, arrows to move, 0 to see it all.</p>' : ''}<div class="col"><button class="btn gold" data-a="closemodal">Got it</button></div>`);
+      </div>${keys ? '<p class="note">Keys: Space for the next wave, Tab to fan, 1 to 4 for layers, F for speed, P to pause, Q W E R for abilities, + and - to zoom, arrows to move, 0 to see it all.</p>' : ''}<div class="col"><button class="btn gold" data-a="closemodal">Got it</button></div>`);
   }
 
   /* ---------- clicks ---------- */

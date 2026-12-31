@@ -164,11 +164,13 @@
       const g = this.game, px = this.px, c = A.canvas(L.W * px, L.H * px), x = c.getContext('2d');
       x.scale(px, px);
       const tint = (col, k) => A.mix(col, LF.LAYER_TINTS[L.i], k); // each layer carries a little of its own colour
+      const kind = LF.stageOf(g.map).look, look = kind === 'slate' ? null : LF.LOOKS[kind], r0 = LF.rng(71 + L.i * 97); // stages 3 and up are cut from their own stone
       const isRoad = (cx, cy) => { const k = L.cells.get(key(cx, cy)); return k && k.kind !== 'plat' && k.kind !== 'dep'; };
-      for (const cell of L.cells.values()) { x.fillStyle = tint('#17191f', 0.05); x.fillRect(cell.x - 0.01, cell.y - 0.01, 1.02, 1.02); }
+      for (const cell of L.cells.values()) { x.fillStyle = look && look.seam ? A.mix(look.floor, '#17191f', 0.3) : tint(look ? look.floor : '#17191f', 0.05); x.fillRect(cell.x - 0.01, cell.y - 0.01, 1.02, 1.02); }
       for (const cell of L.cells.values()) {
         const cx = cell.x, cy = cell.y;
-        if (cell.kind === 'plat') {
+        if (cell.kind === 'plat' && look) this.drawStone(x, cx, cy, tint(look.stone[Math.floor(r0() * 4)], 0.07), look, r0);
+        else if (cell.kind === 'plat') {
           x.beginPath(); A.rr(x, cx + 0.06, cy + 0.06, 0.88, 0.88, 0.1);
           const gr = x.createLinearGradient(cx, cy, cx + 1, cy + 1);
           gr.addColorStop(0, tint('#414653', 0.12)); gr.addColorStop(0.5, tint('#2f333d', 0.09)); gr.addColorStop(1, tint('#22252d', 0.06));
@@ -187,7 +189,7 @@
             x.restore();
           }
         } else {
-          x.fillStyle = tint('#3a3e49', 0.13); x.fillRect(cx - 0.005, cy - 0.005, 1.01, 1.01);
+          x.fillStyle = look ? A.shade(look.road[L.i], -0.38) : tint('#3a3e49', 0.13); x.fillRect(cx - 0.005, cy - 0.005, 1.01, 1.01);
           x.fillStyle = tint('#2a2d35', 0.42);
           if (!isRoad(cx, cy - 1)) x.fillRect(cx, cy, 1, 0.055);
           if (!isRoad(cx + 1, cy)) x.fillRect(cx + 0.945, cy, 0.055, 1);
@@ -196,7 +198,7 @@
         }
       }
       // direction dots
-      x.fillStyle = tint('#656b7a', 0.5);
+      x.fillStyle = tint('#656b7a', look ? 0.75 : 0.5);
       for (const p of L.paths) {
         for (let d = 0.75; d < p.len - 0.4; d += 0.5) {
           const [qx, qy] = LF.posAt(p, d);
@@ -214,19 +216,21 @@
             x.strokeStyle = '#1b1d23'; x.stroke();
           }
           x.beginPath(); x.arc(ox, oy, 0.42, 0, TAU); x.strokeStyle = 'rgba(255,90,110,0.55)'; x.lineWidth = 0.035; x.stroke();
-        } else if (cell.kind === 'via') {
-          const col = LF.LAYER_COLORS[L.i + 1] || '#fff';
+        } else if (cell.kind === 'via' || cell.kind === 'lift') {
+          const up = cell.kind === 'lift', col = LF.LAYER_COLORS[L.i + (up ? -1 : 1)] || '#fff';
           const gr = x.createRadialGradient(ox, oy, 0.02, ox, oy, 0.42);
           gr.addColorStop(0, A.rgba(col, 0.85)); gr.addColorStop(0.45, A.rgba(col, 0.22)); gr.addColorStop(0.8, '#05060a'); gr.addColorStop(1, '#05060a');
           x.beginPath(); x.arc(ox, oy, 0.42, 0, TAU); x.fillStyle = gr; x.fill();
           x.lineWidth = 0.05; x.strokeStyle = col; x.stroke();
           x.fillStyle = A.rgba(col, 0.9);
           for (let i = 0; i < 4; i++) { x.save(); x.translate(ox, oy); x.rotate((i * TAU) / 4 + Math.PI / 4); x.beginPath(); x.moveTo(0.47, -0.07); x.lineTo(0.4, 0); x.lineTo(0.47, 0.07); x.lineTo(0.51, 0.07); x.lineTo(0.44, 0); x.lineTo(0.51, -0.07); x.closePath(); x.fill(); x.restore(); }
+          if (up) this.chevrons(x, ox, oy, '#ffffff');
         } else if (cell.kind === 'arrive') {
-          const col = LF.LAYER_COLORS[L.i - 1] || '#fff';
+          const col = LF.LAYER_COLORS[L.i + (cell.rise ? 1 : -1)] || '#fff';
           x.setLineDash([0.08, 0.06]); x.lineWidth = 0.045; x.strokeStyle = A.rgba(col, 0.85);
           x.beginPath(); x.arc(ox, oy, 0.38, 0, TAU); x.stroke(); x.setLineDash([]);
           x.beginPath(); x.arc(ox, oy, 0.2, 0, TAU); x.fillStyle = A.rgba(col, 0.2); x.fill();
+          if (cell.rise) this.chevrons(x, ox, oy, col);
         } else if (cell.kind === 'core') {
           x.save(); x.translate(ox, oy);
           x.beginPath(); A.poly(x, 6, 0.46, Math.PI / 6); x.fillStyle = '#2a1f45'; x.fill(); x.lineWidth = 0.06; x.strokeStyle = '#a66bff'; x.stroke();
@@ -237,6 +241,20 @@
       }
       return c;
     }
+
+    /* a slab of the later stages' stone: four facets, and what runs through it */
+    drawStone(x, cx, cy, col, look, r) {
+      const a = 0.05, b = 0.95, q = 0.2, tri = (pts, c) => { x.beginPath(); pts.forEach(([u, v], i) => (i ? x.lineTo(cx + u, cy + v) : x.moveTo(cx + u, cy + v))); x.closePath(); x.fillStyle = c; x.fill(); };
+      const c0 = A.mix(col, '#ffffff', 0.07);
+      tri([[a, a], [b, a], [b, b], [a, b]], c0);
+      tri([[a, a], [b, a], [1 - q, q], [q, q]], A.mix(c0, '#ffffff', 0.2)); tri([[a, a], [q, q], [q, 1 - q], [a, b]], A.mix(c0, '#ffffff', 0.1));
+      tri([[b, a], [b, b], [1 - q, 1 - q], [1 - q, q]], A.shade(c0, -0.22)); tri([[a, b], [q, 1 - q], [1 - q, 1 - q], [b, b]], A.shade(c0, -0.36));
+      const line = (pts, w, c) => { x.beginPath(); pts.forEach(([u, v], i) => (i ? x.lineTo(cx + u, cy + v) : x.moveTo(cx + u, cy + v))); x.lineWidth = w; x.strokeStyle = c; x.lineJoin = 'round'; x.stroke(); };
+      if (look.inlay === 'bus' && r() < 0.34) { const flip = r() < 0.5; for (const o of [-0.09, 0, 0.09]) line(flip ? [[0.24, 0.5 + o], [0.76, 0.5 + o]] : [[0.5 + o, 0.24], [0.5 + o, 0.76]], 0.028, '#ffc65a'); for (const e of [0.24, 0.76]) { x.fillStyle = '#ffdc96'; x.fillRect(cx + (flip ? e - 0.05 : 0.37), cy + (flip ? 0.37 : e - 0.05), flip ? 0.1 : 0.26, flip ? 0.26 : 0.1); } }
+      else if (look.inlay === 'veins' && r() < 0.32) { const k = () => 0.18 + r() * 0.64; line([[0.05, k()], [0.32, k()], [0.62, k()], [0.95, k()]], 0.04, '#e9b658'); }
+    }
+    /* two arrowheads pointing up: this way leads to the layer above */
+    chevrons(x, ox, oy, col) { x.lineWidth = 0.075; x.lineCap = 'round'; x.lineJoin = 'round'; x.strokeStyle = col; for (const d of [-0.08, 0.1]) { x.beginPath(); x.moveTo(ox - 0.14, oy + d + 0.07); x.lineTo(ox, oy + d - 0.07); x.lineTo(ox + 0.14, oy + d + 0.07); x.stroke(); } x.lineCap = 'butt'; }
 
     /* ---------- fx from game events ---------- */
     addFx(o) { if (this.fx.length > 450) this.fx.splice(0, 50); o.t = 0; this.fx.push(o); }
@@ -267,12 +285,24 @@
             const col = LF.ENEMIES[v.type].color, parts = [];
             for (let i = 0; i < (v.boss ? 14 : 5); i++) { const a = Math.random() * TAU, s = 0.6 + Math.random() * 1.2; parts.push([Math.cos(a) * s, Math.sin(a) * s]); }
             this.addFx({ k: 'kill', layer: v.layer, x: v.x, y: v.y, col, parts, dur: v.boss ? 0.8 : 0.4, big: v.boss });
+            for (const [x, y, li] of v.also || []) this.addFx({ k: 'kill', layer: li, x, y, col, parts, dur: v.boss ? 0.8 : 0.4, big: v.boss }); // its other bodies go with it
             if (v.boss) { this.addFx({ k: 'text', layer: v.layer, x: v.x, y: v.y, s: '+' + v.coins, col: '#ffc94a', dur: 1.1 }); if (this.shakeOn) this.shake = Math.min(1, this.shake + 0.5); }
             break;
           }
           case 'pulse': this.addFx({ k: 'ring', layer: v.t.layer, x: v.t.x + 0.5, y: v.t.y + 0.5, r0: 0.3, r1: v.t.s.range, col: v.t.type === 'frost' ? '#7fe3ff' : '#4fd0f0', dur: 0.6 }); break;
           case 'fall': this.addFx({ k: 'ring', layer: v.layer, x: v.x, y: v.y, r0: 0.5, r1: 0.1, col: LF.LAYER_COLORS[v.to] || '#fff', dur: 0.4 }); break;
-          case 'land': this.addFx({ k: 'ring', layer: v.layer, x: v.x, y: v.y, r0: 0.1, r1: 0.6, col: LF.LAYER_COLORS[v.layer - 1] || '#fff', dur: 0.4 }); break;
+          case 'land': this.addFx({ k: 'ring', layer: v.layer, x: v.x, y: v.y, r0: 0.1, r1: 0.6, col: LF.LAYER_COLORS[v.layer + (v.up ? 1 : -1)] || '#fff', dur: 0.4 }); break;
+          case 'jam':
+            if (v.boss) this.addFx({ k: 'ring', layer: v.layer, x: v.x, y: v.y, r0: 0.4, r1: v.r, col: '#ffa51f', dur: 0.5, w: 0.14 });
+            for (const t of v.ts) this.addFx({ k: 'bolt', layer: v.layer, from: v.layer, path: [[v.x, v.y], [(v.x + t.x + 0.5) / 2 + 0.16, (v.y + t.y + 0.5) / 2 - 0.12], [t.x + 0.5, t.y + 0.5]], col: v.boss ? '#ffa51f' : '#d35cff', dur: 0.3 });
+            break;
+          case 'plate': this.addFx({ k: 'kill', layer: v.layer, x: v.x, y: v.y, col: '#f3e7c4', parts: Array.from({ length: Math.min(5, v.n) }, () => { const a = Math.random() * TAU; return [Math.cos(a), Math.sin(a)]; }), dur: 0.35 }); break;
+          case 'crack': this.addFx({ k: 'boom', layer: v.layer, x: v.x, y: v.y, r: LF.ENEMIES.firmwall.cover, col: '#5cc4ff', dur: 0.5 }); if (this.shakeOn) this.shake = Math.min(1, this.shake + 0.35); break;
+          case 'shell': this.addFx({ k: 'ring', layer: v.layer, x: v.x, y: v.y, r0: 0.3, r1: LF.ENEMIES.firmwall.cover, col: '#5cc4ff', dur: 0.45, w: 0.12 }); break;
+          case 'jump':
+            for (const [li, x, y] of [[v.layer, v.x, v.y], [v.to, v.x1, v.y1]]) this.addFx({ k: 'ring', layer: li, x, y, r0: 0.4, r1: 2.2, col: LF.ENEMIES.eigen.color, dur: 0.6, w: 0.12 });
+            this.addFx({ k: 'text', layer: v.layer, x: v.x, y: v.y, s: (v.to > v.layer ? '\u25BC' : '\u25B2') + (v.to + 1), col: LF.LAYER_COLORS[v.to], dur: 1.6 }); break;
+          case 'gate': this.addFx({ k: 'ring', layer: v.layer, x: v.x, y: v.y, r0: v.open ? 0.4 : 0.85, r1: v.open ? 0.9 : 0.42, col: v.open ? LF.LAYER_COLORS[v.to] || '#fff' : '#ff6a1c', dur: 0.34 }); break;
           case 'heal': this.addFx({ k: 'ring', layer: v.layer, x: v.x, y: v.y, r0: 0.2, r1: 1.6, col: '#4fd66a', dur: 0.5 }); break;
           case 'leak': this.addFx({ k: 'flash', layer: v.layer, x: v.x, y: v.y, dur: 0.5 }); if (this.shakeOn) this.shake = Math.min(1, this.shake + (v.boss ? 0.6 : 0.25)); break;
           case 'build': case 'upgrade': this.addFx({ k: 'ring', layer: v.t.layer, x: v.t.x + 0.5, y: v.t.y + 0.5, r0: 0.3, r1: 0.75, col: '#ffffff', dur: 0.35 }); break;
@@ -356,9 +386,12 @@
       // via + core glow
       for (const v of L.vias) {
         const [x, y] = this.proj(c, v.x + 0.5, v.y + 0.5, li);
-        this.glow(x, y, s * (0.9 + 0.15 * Math.sin(t * 3)), LF.LAYER_COLORS[li + 1] || '#fff', 0.35 * alpha);
+        const wide = v.gate ? this.drawDoor(M, v, alpha) : 1;
+        this.glow(x, y, s * (0.9 + 0.15 * Math.sin(t * 3)), LF.LAYER_COLORS[v.down] || '#fff', 0.35 * alpha * wide);
         if (g.sealed[v.key] > 0) this.drawSeal(c, li, v, g.sealed[v.key]);
       }
+      for (const f of L.forks) this.drawSign(M, f, li, alpha);
+      if (g.map.sky) for (const p of L.paths) this.drawLane(M, p.air, alpha * (flat ? 1 : 0.6));
       if (L.core) { const [x, y] = this.proj(c, L.core.x + 0.5, L.core.y + 0.5, li); this.glow(x, y, s * 1.3, '#9b5cff', 0.45 * alpha); }
       // burns
       for (const b of g.burns) if (b.layer === li) { const [x, y] = this.proj(c, b.x, b.y, li); this.glow(x, y, b.r * s * 1.2, '#ff6a1a', 0.35 * Math.min(1, b.t)); }
@@ -368,11 +401,12 @@
         if (tw.layer !== li) continue;
         if (g.collapseT > 0 && tw.type !== 'miner') { ctx.globalAlpha = 1; const [x, y] = this.proj(c, tw.x + 0.5, tw.y + 0.5, li); this.glow(x, y, s * 0.9, '#b67dff', 0.45); ctx.globalAlpha = alpha; }
         const im = pic('t_' + tw.type);
-        if (im) { const [x, y] = this.proj(c, tw.x + 0.5, tw.y + 0.5, li), w = s * 1.34, h = (w * im.naturalHeight) / im.naturalWidth; this.screen(); ctx.drawImage(im, x - w / 2, y + s * 0.44 - h, w, h); continue; }
+        if (im) { const [x, y] = this.proj(c, tw.x + 0.5, tw.y + 0.5, li), w = s * 1.34, h = (w * im.naturalHeight) / im.naturalWidth; this.screen(); if (tw.jam > 0) ctx.globalAlpha = alpha * 0.4; ctx.drawImage(im, x - w / 2, y + s * 0.44 - h, w, h); ctx.globalAlpha = alpha; if (tw.jam > 0) this.drawJam(M, tw, alpha); continue; }
         this.setAt(M, tw.x + 0.5, tw.y + 0.5);
         ctx.drawImage(this.tBase[tw.type], -0.45, -0.45, 0.9, 0.9);
         if (LF.TOWERS[tw.type].rotate) ctx.rotate(tw.aim + Math.PI / 2);
         ctx.drawImage(this.tGlyph[tw.type], -0.5, -0.5, 1, 1);
+        if (tw.jam > 0) this.drawJam(M, tw, alpha);
       }
       ctx.globalAlpha = 1;
       if (flat && c.e < 0.3) {
@@ -410,7 +444,7 @@
           let n = 0;
           for (const e of g.enemies) if (!e.dead && e.state === 'fall' && e.toLayer === li && Math.abs(e.fx1 - (a.x + 0.5)) < 0.6 && Math.abs(e.fy1 - (a.y + 0.5)) < 0.6) n++;
           if (!n) continue;
-          const [x, y] = this.proj(c, a.x + 0.5, a.y + 0.5, li), col = LF.LAYER_COLORS[li - 1];
+          const [x, y] = this.proj(c, a.x + 0.5, a.y + 0.5, li), col = LF.LAYER_COLORS[a.from];
           this.glow(x, y, s * (1 + 0.2 * Math.sin(t * 10)), col, 0.6);
           this.screen(); ctx.font = `700 ${Math.max(11, Math.round(s * 0.36))}px ${A.FONT_NUM}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(8,9,12,0.9)'; ctx.fillStyle = col;
@@ -419,7 +453,33 @@
       }
       this.drawFx(c, li, alpha, flat);
     }
+    /* a shaft that opens and shuts: a lid in six parts, and lamps around it that count down to the next change. Gives back how far open it is */
+    drawDoor(M, v, alpha) {
+      const ctx = this.ctx, g = this.game, [open, shut, at] = v.gate, p = (g.time + at) % (open + shut), on = p < open, k = on ? Math.min(1, p / 0.3) : 1 - Math.min(1, (p - open) / 0.2), left = on ? 1 - p / open : 1 - (p - open) / shut, col = on ? LF.LAYER_COLORS[v.down] : '#ff6a1c', N = 12;
+      this.setAt(M, v.x + 0.5, v.y + 0.5); ctx.globalAlpha = alpha;
+      if (k < 1) for (let i = 0; i < 6; i++) { const a = (i * TAU) / 6; ctx.beginPath(); ctx.moveTo(Math.cos(a) * 0.4 * k, Math.sin(a) * 0.4 * k); ctx.arc(0, 0, 0.41, a, a + TAU / 6); ctx.closePath(); ctx.fillStyle = i % 2 ? '#6d747f' : '#8a929e'; ctx.fill(); ctx.lineWidth = 0.02; ctx.strokeStyle = '#1a1c22'; ctx.stroke(); }
+      ctx.lineWidth = 0.075; for (let i = 0; i < N; i++) { const a = -TAU / 4 + (i * TAU) / N; ctx.beginPath(); ctx.arc(0, 0, 0.455, a + 0.06, a + TAU / N - 0.06); ctx.strokeStyle = i < Math.ceil(left * N) ? col : '#23262e'; ctx.stroke(); }
+      ctx.globalAlpha = 1; return k;
+    }
+    /* the arrow where a road splits */
+    drawSign(M, f, li, alpha) {
+      const ctx = this.ctx; this.setAt(M, f.x + 0.5, f.y + 0.5); ctx.rotate(LF.posAt(this.game.way(f), f.at + 0.5)[2]); ctx.globalAlpha = alpha;
+      ctx.beginPath(); ctx.arc(0, 0, 0.36, 0, TAU); ctx.fillStyle = '#14161c'; ctx.fill(); ctx.lineWidth = 0.05; ctx.strokeStyle = LF.LAYER_COLORS[li]; ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0.26, 0); ctx.lineTo(0, -0.2); ctx.lineTo(0, -0.075); ctx.lineTo(-0.22, -0.075); ctx.lineTo(-0.22, 0.075); ctx.lineTo(0, 0.075); ctx.lineTo(0, 0.2); ctx.closePath(); ctx.fillStyle = '#ffffff'; ctx.fill(); ctx.globalAlpha = 1;
+    }
+    /* where flyers cut across */
+    drawLane(M, p, alpha) {
+      const ctx = this.ctx, q = p.segs[0]; this.setT(M); ctx.globalAlpha = 0.75 * alpha; ctx.strokeStyle = '#7ea4ff'; ctx.lineWidth = 0.07; ctx.setLineDash([0.34, 0.36]); ctx.lineDashOffset = -((this.time * 0.9) % 0.7);
+      ctx.beginPath(); ctx.moveTo(q.x0, q.y0); ctx.lineTo(q.x1, q.y1); ctx.stroke(); ctx.setLineDash([]); ctx.lineDashOffset = 0; ctx.globalAlpha = 1;
+    }
+    /* a stopped tower: sparks crawl over it, and the ring shows how long it still is */
+    drawJam(M, tw, alpha) {
+      const ctx = this.ctx, r = LF.rng(Math.floor(this.time * 14) * 7919 + tw.id * 31); r(); this.setAt(M, tw.x + 0.5, tw.y + 0.5); ctx.globalAlpha = alpha; ctx.strokeStyle = '#d35cff'; ctx.lineWidth = 0.05;
+      for (let i = 0; i < 3; i++) { const a = r() * TAU, b = a + 1 + r(); ctx.beginPath(); ctx.moveTo(Math.cos(a) * 0.36, Math.sin(a) * 0.36); ctx.lineTo((r() - 0.5) * 0.3, (r() - 0.5) * 0.3); ctx.lineTo(Math.cos(b) * 0.36, Math.sin(b) * 0.36); ctx.stroke(); }
+      ctx.lineWidth = 0.06; ctx.beginPath(); ctx.arc(0, 0, 0.46, -TAU / 4, -TAU / 4 + TAU * Math.min(1, tw.jam / 3)); ctx.stroke();
+    }
     drawEnemy(c, e, li, x, y, scale, alpha, zl) {
+      if (e.ghost) alpha *= 0.3; // not the real one
       const ctx = this.ctx, d = this.dpr, sp = this.eSprite[e.type];
       if (!sp || scale <= 0.02) return;
       const [sx, sy0] = this.proj(c, x, y, zl === undefined ? li : zl);
@@ -431,7 +491,7 @@
         this.screen(); ctx.globalAlpha = 0.3 * alpha; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(sx, sy0, c.s * e.r * 0.9 * scale, c.s * e.r * 0.6 * scale, 0, 0, TAU); ctx.fill();
         sy = sy0 - c.s * 0.25 * scale;
       }
-      const wob = e.state === 'hold' ? Math.sin(this.time * 18 + e.id) * 0.06 : 0;
+      const wob = e.state === 'hold' || e.wait ? Math.sin(this.time * 18 + e.id) * 0.06 : 0;
       ctx.globalAlpha = alpha;
       const im = pic('e_' + e.type);
       if (im) { const w = c.s * e.r * 2.9 * scale, h = (w * im.naturalHeight) / im.naturalWidth; this.screen(); ctx.drawImage(im, sx - w / 2 + wob * w, sy - h * 0.58, w, h); }
@@ -447,6 +507,13 @@
         this.screen(); ctx.globalAlpha = alpha * (e.frozenT > 0 ? 0.9 : 0.55); ctx.strokeStyle = '#8fe6ff'; ctx.lineWidth = e.frozenT > 0 ? 2.5 : 1.5;
         ctx.beginPath(); ctx.arc(sx, sy, rad * 1.25, 0, TAU); ctx.stroke(); ctx.globalAlpha = 1;
       }
+      const D = LF.ENEMIES[e.type], circle = (r, col, w, a, dash) => { this.screen(); ctx.globalAlpha = Math.max(0, Math.min(1, a)) * alpha; ctx.strokeStyle = col; ctx.lineWidth = w; ctx.setLineDash(dash || []); ctx.beginPath(); ctx.ellipse(sx, sy0, r * c.s, r * c.s * c.cp, 0, 0, TAU); ctx.stroke(); ctx.setLineDash([]); };
+      if (D.jam && scale > 0.9) { const near = Math.max(0, Math.min(1, 1 - e.cd / 1.1)); if (e.boss) circle(D.jam.r, '#ffa51f', 2, 0.6 + 0.4 * near, [10, 8]); if (near > 0) circle(e.boss ? D.jam.r * (1 - near) + 0.5 : 0.3 + 0.3 * near, e.boss ? '#ffcf87' : '#d35cff', 2.5, near); }
+      if (e.shell > 0) { circle(D.cover, '#8fd6ff', e.shellT > 0 ? 4 : 2.5, 0.95); ctx.globalAlpha = (0.1 + 0.2 * (e.shell / e.shellMax)) * alpha; ctx.fillStyle = '#5cc4ff'; ctx.fill(); }
+      if (e.plates > 0) { this.screen(); ctx.globalAlpha = alpha; ctx.lineWidth = Math.max(2, c.s * 0.07); ctx.strokeStyle = '#ffe9b0'; for (let i = 0; i < e.plates; i++) { const a = this.time * 0.9 + (i * TAU) / 5; ctx.beginPath(); ctx.arc(sx, sy, rad * 1.3, a, a + TAU / 5 - 0.3); ctx.stroke(); } }
+      if (e.cargo > 0) { this.screen(); ctx.globalAlpha = alpha; ctx.fillStyle = LF.ENEMIES.regular.color; const q = Math.max(2, c.s * 0.1); for (let i = 0; i < e.cargo; i++) ctx.fillRect(sx + (i - e.cargo / 2) * q * 1.5 + q * 0.25, sy + rad * 1.05, q, q); }
+      ctx.globalAlpha = 1;
+      if (e.ghost) return;
       if (e.boss) { this.screen(); ctx.globalAlpha = alpha * 0.8; ctx.strokeStyle = '#ff2d55'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(sx, sy, rad * (1.35 + 0.08 * Math.sin(this.time * 6)), 0, TAU); ctx.stroke(); ctx.globalAlpha = 1; }
       if (e.hp < e.maxHp && scale > 0.6) {
         const w = Math.max(14, c.s * (e.boss ? 1.2 : 0.62)), f = Math.max(0, e.hp / e.maxHp), by = sy - rad - 6;
@@ -464,8 +531,10 @@
       ctx.beginPath(); ctx.arc(0, 0, 0.3, -Math.PI / 2, -Math.PI / 2 + TAU * (left / 6)); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 0.06; ctx.stroke();
     }
     drawBetween(c, upper, alpha) {
-      const g = this.game, ctx = this.ctx, L = g.layers[upper], col = LF.LAYER_COLORS[upper + 1] || '#fff', t = this.time;
-      for (const v of L.vias) {
+      const g = this.game, ctx = this.ctx, t = this.time;
+      // shafts lead down from the upper one, lifts lead up to it
+      for (const v of [...g.layers[upper].vias.filter((q) => !q.up), ...g.layers[upper + 1].vias.filter((q) => q.up)]) {
+        const col = LF.LAYER_COLORS[v.down] || '#fff'; if (v.gate && g.opensIn(v) > 0) continue; // no light through a shut one
         const [x0, y0] = this.proj(c, v.x + 0.5, v.y + 0.5, upper), [x1, y1] = this.proj(c, v.x + 0.5, v.y + 0.5, upper + 1);
         const half = Math.max(5, c.s * 0.42);
         this.screen(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = alpha;
@@ -474,16 +543,21 @@
         ctx.fillStyle = gr; ctx.beginPath(); ctx.moveTo(x0 - half, y0); ctx.lineTo(x0 + half, y0); ctx.lineTo(x1 + half, y1); ctx.lineTo(x1 - half, y1); ctx.closePath(); ctx.fill();
         ctx.strokeStyle = A.rgba(A.shade(col, 0.4), 0.6); ctx.lineWidth = 1.2;
         for (let i = 0; i < 7; i++) {
-          const f = (t * 0.9 + i / 7) % 1, ox = Math.sin(i * 12.9) * half * 0.6, yy = y0 + (y1 - y0) * f, len = (y1 - y0) * 0.08;
+          const q = (t * 0.9 + i / 7) % 1, f = v.up ? 1 - q : q, ox = Math.sin(i * 12.9) * half * 0.6, yy = y0 + (y1 - y0) * f, len = (y1 - y0) * 0.08;
           ctx.beginPath(); ctx.moveTo(x0 + ox, yy); ctx.lineTo(x0 + ox, yy + len); ctx.stroke();
         }
         ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
-        this.glow(x1, y1, half * 2.2, col, 0.35 * alpha);
+        this.glow(v.up ? x0 : x1, v.up ? y0 : y1, half * 2.2, col, 0.35 * alpha);
       }
       for (const e of g.enemies) {
-        if (e.dead || e.state !== 'fall' || e.layer !== upper) continue;
-        const zl = upper + e.fz;
-        const [sx, sy] = this.proj(c, e.x, e.y, zl), [tx, ty] = this.proj(c, e.x, e.y, Math.max(upper, zl - 0.35));
+        if (e.dead) continue;
+        if (e.state !== 'fall') { // what holds the bodies of an Echo or Eigen together
+          const o = e.layer === upper && e.pals && e.pals.find((q) => q.layer === upper + 1 && q.state !== 'fall'); if (!o) continue;
+          const [ax, ay] = this.proj(c, e.x, e.y, upper), [bx, by] = this.proj(c, o.x, o.y, upper + 1); this.beam(ax, ay, bx, by, LF.ENEMIES[e.type].color, 1.4, (e.hitT > 0 || o.hitT > 0 ? 0.9 : 0.4) * alpha, 6); continue;
+        }
+        const up = e.toLayer < e.layer; if ((up ? e.toLayer : e.layer) !== upper) continue;
+        const zl = e.layer + (up ? -1 : 1) * e.fz;
+        const [sx, sy] = this.proj(c, e.x, e.y, zl), [tx, ty] = this.proj(c, e.x, e.y, up ? Math.min(upper + 1, zl + 0.35) : Math.max(upper, zl - 0.35));
         this.screen(); ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = A.rgba(LF.ENEMIES[e.type].color, 0.55 * alpha); ctx.lineWidth = Math.max(2, c.s * 0.15);
         ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(sx, sy); ctx.stroke(); ctx.globalCompositeOperation = 'source-over';
         this.drawEnemy(c, e, upper, e.x, e.y, 1, alpha, zl);
@@ -533,13 +607,13 @@
         } else if (f.k === 'bolt') {
           this.screen(); ctx.globalCompositeOperation = 'lighter'; ctx.lineJoin = 'round';
           const pts = f.path.map(([x, y], i) => this.proj(c, x, y, i === 0 ? f.from : li));
-          for (const [lw, al, col] of [[7, 0.15, '#3fe0d0'], [3, 0.45, '#3fe0d0'], [1.3, 1, '#eaffff']]) {
+          for (const [lw, al, col] of [[7, 0.15, f.col || '#3fe0d0'], [3, 0.45, f.col || '#3fe0d0'], [1.3, 1, '#eaffff']]) {
             ctx.globalAlpha = al * a; ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.beginPath();
             pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke();
           }
           ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
         } else if (f.k === 'ring') {
-          this.setAt(this.mat(c, li), f.x, f.y); ctx.globalAlpha = a * 0.85; ctx.lineWidth = 0.05; ctx.strokeStyle = f.col;
+          this.setAt(this.mat(c, li), f.x, f.y); ctx.globalAlpha = a * 0.85; ctx.lineWidth = f.w || 0.05; ctx.strokeStyle = f.col;
           ctx.beginPath(); ctx.arc(0, 0, Math.max(0.01, f.r0 + (f.r1 - f.r0) * p), 0, TAU); ctx.stroke(); ctx.globalAlpha = 1;
         } else if (f.k === 'kill') {
           const [x, y] = this.proj(c, f.x, f.y, li);
